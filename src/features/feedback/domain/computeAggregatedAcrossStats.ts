@@ -6,26 +6,28 @@ import { formatFeedbackStatMetric } from "./formatFeedbackStatMetric"
 import { extractVariableBundleForRenderFromResults } from "./extractVariableBundleForRender"
 import { extractRequiredVariableNames } from "./requiredVariableNames"
 import { statAcrossLookupKey } from "./statAcrossKeys"
+import { toVariableKeyAllowlist } from "./variableKeyAllowlist"
 import { collectVariableValuesAcrossAllRows } from "./variableRowAggregation"
 
 /**
  * Precompute `stat:...:across` values from a cohort of enriched results (template-driven).
+ *
+ * `variableKeysAllowlist` is required and authoritative: this aggregates over every participant,
+ * so `[]` means nothing is read (stats come out empty / count 0), never "read everything".
  */
 export function computeAggregatedAcrossStatsForTemplate(
   allEnrichedResults: EnrichedJatosStudyResult[],
   templateContent: string,
-  variableKeysAllowlist?: string[]
+  variableKeysAllowlist: string[]
 ): Record<string, string> {
   const out: Record<string, string> = {}
   if (allEnrichedResults.length === 0) return out
 
-  const allowlist =
-    variableKeysAllowlist && variableKeysAllowlist.length > 0
-      ? new Set(variableKeysAllowlist)
-      : undefined
-
   const requiredVariableNames = extractRequiredVariableNames(templateContent)
-  const bundle = extractVariableBundleForRenderFromResults(allEnrichedResults, allowlist)
+  const bundle = extractVariableBundleForRenderFromResults(
+    allEnrichedResults,
+    toVariableKeyAllowlist(variableKeysAllowlist)
+  )
   const ctx: FeedbackRenderContext = buildFeedbackRenderContext(bundle, requiredVariableNames)
 
   const statRe = createFeedbackStatPlaceholderRegex()

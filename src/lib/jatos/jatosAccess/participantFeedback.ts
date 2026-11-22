@@ -35,7 +35,8 @@ export async function getParticipantFeedback({
   participantStudyId?: number
   userId: number
   templateContent: string
-  variableKeysAllowlist?: string[]
+  /** Required: scopes the cohort-wide `stat:…:across` extraction; `[]` reads nothing. */
+  variableKeysAllowlist: string[]
 }): Promise<GetParticipantFeedbackResult> {
   return withParticipantViewerToken(
     { studyId, pseudonym, userId, jatosStudyId, participantStudyId },

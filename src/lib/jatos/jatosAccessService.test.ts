@@ -355,6 +355,7 @@ describe("jatosAccessService", () => {
         jatosStudyId: 1,
         userId: 100,
         templateContent: "Hello {{ var:foo }}",
+        variableKeysAllowlist: [],
       })
 
       expect(result.kind).toBe("loaded")
@@ -515,6 +516,7 @@ describe("jatosAccessService", () => {
         jatosStudyId: 1,
         userId: 100,
         templateContent: "Hello",
+        variableKeysAllowlist: [],
       })
 
       expect(getStudyServiceSpy).toHaveBeenCalledWith(1)

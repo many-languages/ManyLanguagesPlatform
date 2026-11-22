@@ -12,6 +12,7 @@ import { extractVariableBundleForRenderFromResults } from "@/src/features/feedba
 import { buildFeedbackRenderContext } from "@/src/features/feedback/domain/feedbackRenderContext"
 import { extractRequiredVariableNames } from "@/src/features/feedback/domain/requiredVariableNames"
 import { templateUsesStatAcross } from "@/src/features/feedback/domain/statAcrossKeys"
+import { toVariableKeyAllowlist } from "@/src/features/feedback/domain/variableKeyAllowlist"
 import { renderTemplateWithContext } from "@/src/features/feedback/domain/feedbackTemplateRenderer"
 
 export type FeedbackRenderTemplateBundle =
@@ -96,14 +97,9 @@ export function prepareFeedbackRenderInputsFromEnrichedResults(
       ? allEnrichedResults
       : [enrichedResult]
 
-  const extractionAllowlist =
-    variableKeysAllowlist && variableKeysAllowlist.length > 0
-      ? new Set(variableKeysAllowlist)
-      : undefined
-
   const bundle = extractVariableBundleForRenderFromResults(
     resultsForExtraction,
-    extractionAllowlist
+    toVariableKeyAllowlist(variableKeysAllowlist)
   )
 
   return {
@@ -143,7 +139,12 @@ export type RenderStaticFeedbackMarkdownForPersistedTemplateParams = {
    * Persisted paths omit this and follow DB / extract fallbacks in `prepareFeedbackRenderInputsFromEnrichedResults`.
    */
   requiredVariableNamesExplicit?: boolean
-  variableKeysAllowlist?: string[]
+  /**
+   * `StudyVariable.variableKey`s the template may read, resolved against the approved extraction.
+   * Required on purpose: `[]` means "extract nothing" (a template referencing only variables the
+   * snapshot lacks), and leaving it out would silently mean "extract everything".
+   */
+  variableKeysAllowlist: string[]
   enrichedResult: EnrichedJatosStudyResult
   /**
    * Participant path: aggregates from `getParticipantFeedback` when the template uses `stat:…:across`.
@@ -171,7 +172,7 @@ export function renderStaticFeedbackMarkdownForPersistedTemplate(
       ? computeAggregatedAcrossStatsForTemplate(
           params.cohortEnrichedResults,
           params.templateContent,
-          params.variableKeysAllowlist ?? []
+          params.variableKeysAllowlist
         )
       : undefined
 

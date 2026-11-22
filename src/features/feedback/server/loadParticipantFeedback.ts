@@ -77,7 +77,7 @@ export async function loadParticipantFeedbackRenderedMarkdown(input: {
   userId: number
   templateContent: string
   requiredVariableNames?: string[] | null
-  variableKeysAllowlist?: string[]
+  variableKeysAllowlist: string[]
 }): Promise<ParticipantFeedbackMarkdownLoadResult> {
   const result = await getParticipantFeedback({
     studyId: input.studyId,

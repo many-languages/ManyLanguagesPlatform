@@ -1,5 +1,9 @@
 import { Alert } from "@/src/components/ui/Alert"
 import { isSetupComplete } from "../../domain/setup/setupStatus"
+import {
+  participantMayRunStudy,
+  participantMayViewStudyPage,
+} from "../../domain/participantStudyAccess"
 import type { ParticipantStudyOverview } from "../../types"
 import {
   ParticipantFeedbackData,
@@ -23,19 +27,22 @@ export default async function ParticipantData({ studyId, study }: ParticipantDat
   const jatosStudyId = latestUpload?.jatosStudyId ?? null
   const jatosWorkerType = latestUpload?.jatosWorkerType ?? null
 
-  if (!setupComplete) {
-    return (
-      <Alert variant="warning" className="mt-4">
-        <p>This study is not currently accepting participants.</p>
-      </Alert>
-    )
-  }
+  // Shown when setup is incomplete (for example a new extraction was approved on a live study and
+  // the codebook is not updated yet): no new participants and no new runs. Participants who
+  // already finished are the exception, see participantMayViewStudyPage.
+  const notAcceptingParticipants = (
+    <Alert variant="warning" className="mt-4">
+      <p>This study is not currently accepting participants.</p>
+    </Alert>
+  )
 
   if (jatosStudyId == null) {
-    return (
+    return setupComplete ? (
       <Alert variant="error" className="mt-4">
         <p>Study setup is incomplete — JATOS linkage missing.</p>
       </Alert>
+    ) : (
+      notAcceptingParticipants
     )
   }
 
@@ -43,10 +50,12 @@ export default async function ParticipantData({ studyId, study }: ParticipantDat
     const participant = await getStudyParticipantRsc(studyId)
 
     if (!participant) {
-      return (
+      return setupComplete ? (
         <Alert variant="info" className="mt-4">
           <p>You have not joined this study yet.</p>
         </Alert>
+      ) : (
+        notAcceptingParticipants
       )
     }
 
@@ -57,10 +66,15 @@ export default async function ParticipantData({ studyId, study }: ParticipantDat
       jatosStudyId
     )
 
+    const isCompleted = completionCheck.success && completionCheck.completed
+
+    if (!participantMayViewStudyPage({ setupComplete, completed: isCompleted })) {
+      return notAcceptingParticipants
+    }
+
     // Legacy studies have no contact email yet, so fall back to the PI's account email
     const contactEmail = study.contactEmail ?? study.researchers[0]?.user.email ?? null
 
-    const isCompleted = completionCheck.success && completionCheck.completed
     const isSingleRunStudy = jatosWorkerType === "SINGLE"
 
     // A single-run link is used up once started. If it was started but never finished (for example
@@ -77,8 +91,13 @@ export default async function ParticipantData({ studyId, study }: ParticipantDat
     // Hide button if study is completed (or interrupted) and it's a SINGLE run study
     const shouldShowButton = !(isCompleted && isSingleRunStudy) && !isRunInterrupted
 
-    // Disable run button when study is paused (participants who haven't run yet cannot start)
-    const canRunStudy = participant.active && study.status === "OPEN"
+    // Disable run button when study is paused (participants who haven't run yet cannot start) or
+    // while setup is incomplete (a finished participant on a reusable link must not start again)
+    const canRunStudy = participantMayRunStudy({
+      setupComplete,
+      active: participant.active,
+      status: study.status,
+    })
 
     // Build actions for participant
     const participantActions = shouldShowButton ? (

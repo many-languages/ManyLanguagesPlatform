@@ -3,6 +3,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 const mocks = vi.hoisted(() => ({
   getFeedbackTemplateForParticipantRsc: vi.fn(),
   getPersonalDataViolationsForPersistedTemplate: vi.fn(),
+  getUnreviewedVariableReferencesForPersistedTemplate: vi.fn(),
+  computeFeedbackTemplateValidation: vi.fn(),
   resolvePersistedFeedbackTemplateVariables: vi.fn(),
   getParticipantFeedback: vi.fn(),
 }))
@@ -14,6 +16,15 @@ vi.mock("@/src/features/feedback/server/getFeedbackTemplate", () => ({
 vi.mock("@/src/features/feedback/server/feedbackTemplatePersonalDataViolations", () => ({
   getPersonalDataViolationsForPersistedTemplate:
     mocks.getPersonalDataViolationsForPersistedTemplate,
+}))
+
+vi.mock("@/src/features/feedback/server/feedbackTemplateUnreviewedVariables", () => ({
+  getUnreviewedVariableReferencesForPersistedTemplate:
+    mocks.getUnreviewedVariableReferencesForPersistedTemplate,
+}))
+
+vi.mock("@/src/features/feedback/server/computeFeedbackTemplateValidation", () => ({
+  computeFeedbackTemplateValidation: mocks.computeFeedbackTemplateValidation,
 }))
 
 vi.mock("@/src/features/feedback/server/resolvePersistedFeedbackTemplateVariables", () => ({
@@ -47,6 +58,12 @@ describe("fetchParticipantFeedbackAction (participant feedback boundary)", () =>
   beforeEach(() => {
     vi.clearAllMocks()
     mocks.getPersonalDataViolationsForPersistedTemplate.mockResolvedValue([])
+    mocks.getUnreviewedVariableReferencesForPersistedTemplate.mockResolvedValue([])
+    mocks.computeFeedbackTemplateValidation.mockResolvedValue({
+      status: "VALID",
+      missingVariableNames: [],
+      extraVariableNames: [],
+    })
     mocks.resolvePersistedFeedbackTemplateVariables.mockResolvedValue({
       requiredVariableNames: null,
       variableKeysAllowlist: [],
@@ -95,6 +112,46 @@ describe("fetchParticipantFeedbackAction (participant feedback boundary)", () =>
     expect(mocks.getParticipantFeedback).not.toHaveBeenCalled()
   })
 
+  it("returns maintained when the template references variables the codebook has not reviewed yet", async () => {
+    mocks.getFeedbackTemplateForParticipantRsc.mockResolvedValue({
+      kind: "ok",
+      template: enrolledTemplate,
+      userId: 5,
+      participantStudyId: 99,
+    })
+    mocks.getUnreviewedVariableReferencesForPersistedTemplate.mockResolvedValue(["followUp.email"])
+
+    await expect(
+      fetchParticipantFeedbackAction(studyId, "alice-pseudonym", jatosStudyId)
+    ).resolves.toEqual({
+      kind: "done",
+      loaded: { kind: "maintained" },
+    })
+    expect(mocks.getParticipantFeedback).not.toHaveBeenCalled()
+  })
+
+  it("returns maintained when the template no longer matches the approved extraction", async () => {
+    mocks.getFeedbackTemplateForParticipantRsc.mockResolvedValue({
+      kind: "ok",
+      template: enrolledTemplate,
+      userId: 5,
+      participantStudyId: 99,
+    })
+    mocks.computeFeedbackTemplateValidation.mockResolvedValue({
+      status: "INVALID",
+      missingVariableNames: ["scoreA"],
+      extraVariableNames: [],
+    })
+
+    await expect(
+      fetchParticipantFeedbackAction(studyId, "alice-pseudonym", jatosStudyId)
+    ).resolves.toEqual({
+      kind: "done",
+      loaded: { kind: "maintained" },
+    })
+    expect(mocks.getParticipantFeedback).not.toHaveBeenCalled()
+  })
+
   it("returns maintained when privacy policy checks throw (fail closed for participants)", async () => {
     mocks.getFeedbackTemplateForParticipantRsc.mockResolvedValue({
       kind: "ok",
@@ -103,6 +160,27 @@ describe("fetchParticipantFeedbackAction (participant feedback boundary)", () =>
       participantStudyId: 99,
     })
     mocks.getPersonalDataViolationsForPersistedTemplate.mockRejectedValue(new Error("db failure"))
+    vi.spyOn(console, "error").mockImplementation(() => {})
+
+    await expect(
+      fetchParticipantFeedbackAction(studyId, "alice-pseudonym", jatosStudyId)
+    ).resolves.toEqual({
+      kind: "done",
+      loaded: { kind: "maintained" },
+    })
+    expect(mocks.getParticipantFeedback).not.toHaveBeenCalled()
+  })
+
+  it("returns maintained when the unreviewed-variable check throws (fail closed for participants)", async () => {
+    mocks.getFeedbackTemplateForParticipantRsc.mockResolvedValue({
+      kind: "ok",
+      template: enrolledTemplate,
+      userId: 5,
+      participantStudyId: 99,
+    })
+    mocks.getUnreviewedVariableReferencesForPersistedTemplate.mockRejectedValue(
+      new Error("db failure")
+    )
     vi.spyOn(console, "error").mockImplementation(() => {})
 
     await expect(

@@ -3,6 +3,11 @@ import CollapseCard from "./CollapseCard"
 import JoinStudyButton from "../participant/JoinStudyButton"
 import { NavigationButton } from "@/src/components/ui/NavigationButton"
 import { ArchiveBoxIcon } from "@heroicons/react/24/outline"
+import {
+  STUDY_NOT_ACCEPTING_PARTICIPANTS_MESSAGE,
+  studyAcceptsNewParticipants,
+} from "../../domain/participantStudyAccess"
+import { isSetupComplete } from "../../domain/setup/setupStatus"
 
 interface StudyItemProps {
   study: Pick<
@@ -45,6 +50,11 @@ export default function StudyItem({
       : null
   const canJoinStudy = Boolean(showJoinButton) && joinData !== null && isParticipant
   const canViewDetails = Boolean(showJoinButton) && !isParticipant
+  // Studies whose setup is incomplete take no new participants; people who already joined keep
+  // their "Already Joined" state
+  const acceptsNewParticipants = studyAcceptsNewParticipants({
+    setupComplete: isSetupComplete(study),
+  })
 
   return (
     <CollapseCard
@@ -67,7 +77,7 @@ export default function StudyItem({
               Open
             </NavigationButton>
           )}
-          {canJoinStudy && (
+          {canJoinStudy && (acceptsNewParticipants || initialJoined) && (
             <JoinStudyButton
               studyId={study.id}
               jatosStudyId={joinData!.jatosStudyId}
@@ -75,6 +85,16 @@ export default function StudyItem({
               jatosWorkerType={joinData!.jatosWorkerType}
               initialJoined={initialJoined}
             />
+          )}
+          {canJoinStudy && !acceptsNewParticipants && !initialJoined && (
+            <span
+              className="tooltip tooltip-left"
+              data-tip={STUDY_NOT_ACCEPTING_PARTICIPANTS_MESSAGE}
+            >
+              <button className="btn btn-disabled" disabled>
+                Not accepting participants
+              </button>
+            </span>
           )}
           {canViewDetails && (
             <NavigationButton

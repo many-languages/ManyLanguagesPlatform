@@ -28,24 +28,32 @@ export default function JoinStudyButton({
   const [joinStudyMutation] = useMutation(joinStudy)
 
   const handleJoin = async () => {
-    // 1) Join the study (creates ParticipantStudy entry)
-    const participant = await joinStudyMutation({ studyId })
-    const { id: participantStudyId, pseudonym } = participant
+    try {
+      // 1) Join the study (creates ParticipantStudy entry)
+      const participant = await joinStudyMutation({ studyId })
+      const { id: participantStudyId, pseudonym } = participant
 
-    // 2) Create personal study code and save run URL
-    const type = jatosWorkerType === "MULTIPLE" ? "pm" : "ps"
-    await createParticipantStudyCodeAndSaveAction({
-      studyId,
-      jatosStudyId,
-      jatosBatchId,
-      type,
-      comment: pseudonym,
-      participantStudyId,
-    })
+      // 2) Create personal study code and save run URL
+      const type = jatosWorkerType === "MULTIPLE" ? "pm" : "ps"
+      await createParticipantStudyCodeAndSaveAction({
+        studyId,
+        jatosStudyId,
+        jatosBatchId,
+        type,
+        comment: pseudonym,
+        participantStudyId,
+      })
 
-    setJoined(true)
-    toast.success("You have joined the study!")
-    router.push(`/studies/${studyId}`)
+      setJoined(true)
+      toast.success("You have joined the study!")
+      router.push(`/studies/${studyId}`)
+    } catch (error) {
+      // For example the study stopped accepting participants while this page was open
+      toast.error(
+        error instanceof Error && error.message ? error.message : "Could not join the study."
+      )
+      router.refresh()
+    }
   }
 
   return (

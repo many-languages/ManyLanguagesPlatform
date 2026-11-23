@@ -5,7 +5,9 @@ import type {
   LoadParticipantFeedbackPipelineResult,
   ParticipantFeedbackMarkdownLoadResult,
 } from "@/src/features/feedback/types"
+import { computeFeedbackTemplateValidation } from "./computeFeedbackTemplateValidation"
 import { getPersonalDataViolationsForPersistedTemplate } from "./feedbackTemplatePersonalDataViolations"
+import { getUnreviewedVariableReferencesForPersistedTemplate } from "./feedbackTemplateUnreviewedVariables"
 import { resolvePersistedFeedbackTemplateVariables } from "./resolvePersistedFeedbackTemplateVariables"
 import { renderStaticFeedbackMarkdownForPersistedTemplate } from "./renderFeedbackServer"
 
@@ -32,15 +34,28 @@ export async function loadParticipantFeedbackViewModel(
     return { kind: "no_template" }
   }
 
-  let privacyViolations: string[]
+  // Feedback is shown only while the saved template is safe to render. This is decided here, and not
+  // by whether the whole study setup is complete, so participants who already finished keep their
+  // feedback while the researcher catches up after approving a new extraction on a live study.
+  let withheld: boolean
   try {
-    privacyViolations = await getPersonalDataViolationsForPersistedTemplate(studyId, template)
+    const [privacyViolations, unreviewedReferences, templateValidation] = await Promise.all([
+      getPersonalDataViolationsForPersistedTemplate(studyId, template),
+      // Variables the codebook has not covered yet were never checked for personal data.
+      getUnreviewedVariableReferencesForPersistedTemplate(studyId, template),
+      // A template that names variables the approved extraction lacks would render them as blanks.
+      computeFeedbackTemplateValidation(studyId),
+    ])
+    withheld =
+      privacyViolations.length > 0 ||
+      unreviewedReferences.length > 0 ||
+      templateValidation.status === "INVALID"
   } catch (error) {
-    console.error("Error checking feedback privacy policy:", error)
+    console.error("Error checking whether feedback can be shown:", error)
     // Same UX as policy violations: do not expose internals to participants.
     return { kind: "done", loaded: { kind: "maintained" } }
   }
-  if (privacyViolations.length > 0) {
+  if (withheld) {
     return { kind: "done", loaded: { kind: "maintained" } }
   }
 

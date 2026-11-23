@@ -42,7 +42,8 @@ export default function Step3Instructions({
             <li>
               You do not need a new link to run more pilots. Use &quot;Generate Pilot Link&quot; and
               give the link a name if you want to tell groups of pilot runs apart in the Inspector,
-              for example when you try different response behaviors.
+              for example one link per branch of your study or when you try different response
+              behaviors.
             </li>
           )}
         </ol>

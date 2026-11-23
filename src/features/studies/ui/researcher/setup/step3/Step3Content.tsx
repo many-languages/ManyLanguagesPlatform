@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react"
 import { useSession } from "@blitzjs/auth"
 
+import { Alert } from "@/src/components/ui/Alert"
 import Step3Instructions from "./Step3Instructions"
 import Step3Actions from "./Step3Actions"
 import StepNavigation from "../StepNavigation"
@@ -45,6 +46,16 @@ export default function Step3Content({ study, initialRunUrl }: Step3ContentProps
 
   return (
     <>
+      <Alert variant="info" title="Pilot every path through your study" className="mb-6">
+        <p>
+          Variables are only discovered from your pilot runs. If your study branches, for example by
+          condition, by a participant&apos;s answer, by screening or by randomization, run the pilot
+          once for each branch. A variable that no pilot run produced will not appear in the
+          codebook, cannot be used in your feedback and is left out of the cleaned results download,
+          even if participants provide it later.
+        </p>
+      </Alert>
+
       <Step3Instructions
         pilotCompleted={pilotCompleted}
         jatosRunUrl={jatosRunUrl}

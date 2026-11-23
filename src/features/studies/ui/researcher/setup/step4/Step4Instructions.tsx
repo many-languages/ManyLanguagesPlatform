@@ -6,7 +6,13 @@ export default function Step4Instructions() {
   return (
     <Card title="How to validate your study?" collapsible bgColor="bg-base-100" className="mb-6">
       <ol className="list-decimal list-inside space-y-2 text-sm">
-        <li>Review the variables extracted from your pilot run below</li>
+        <li>Review the variables extracted from your pilot runs below</li>
+        <li>
+          Check that every variable you expect from every branch of your study is listed. A branch
+          that no pilot run took is missing here, and its variables will not appear in the codebook,
+          your feedback or the cleaned results download. If one is missing, go back to step 3 and
+          pilot that branch before approving
+        </li>
         <li>
           Check the &quot;Diagnostics&quot; tab for any potential issues with your data structure
         </li>

@@ -1,13 +1,53 @@
-import { AuthenticationError, AuthorizationError } from "blitz"
+import { AuthenticationError, AuthorizationError, NotFoundError } from "blitz"
 import { UserRole } from "@/db"
 import db from "db"
 import { getAuthorizedUserId } from "@/src/lib/auth/getAuthorizedUserId"
 import { getAuthorizedSession } from "@/src/lib/auth/session"
 import { participantStudyJoinResultSelect, type JoinStudyResult } from "../studySelects"
+import {
+  STUDY_NOT_ACCEPTING_PARTICIPANTS_MESSAGE,
+  studyAcceptsNewParticipants,
+} from "../domain/participantStudyAccess"
+import { isSetupComplete, toSetupStatusStudy } from "../domain/setup/setupStatus"
 import { assertStudyNotArchived } from "./studyLifecycle"
 import { verifyResearcherStudyAccess } from "./verifyResearcherStudyAccess"
 
 export type { JoinStudyResult }
+
+/**
+ * New participants cannot join while setup is incomplete, for example after a new extraction was
+ * approved on a live study and the codebook or feedback still needs the researcher's attention.
+ */
+async function assertStudyAcceptsNewParticipants(studyId: number): Promise<void> {
+  const study = await db.study.findUnique({
+    where: { id: studyId },
+    select: {
+      title: true,
+      description: true,
+      FeedbackTemplate: { select: { id: true } },
+      jatosStudyUploads: {
+        orderBy: { createdAt: "desc" },
+        take: 1,
+        select: {
+          step1Completed: true,
+          step2Completed: true,
+          step3Completed: true,
+          step4Completed: true,
+          step5Completed: true,
+          step6Completed: true,
+        },
+      },
+    },
+  })
+
+  if (!study) {
+    throw new NotFoundError("Study not found")
+  }
+
+  if (!studyAcceptsNewParticipants({ setupComplete: isSetupComplete(toSetupStatusStudy(study)) })) {
+    throw new Error(STUDY_NOT_ACCEPTING_PARTICIPANTS_MESSAGE)
+  }
+}
 
 export async function joinStudy(studyId: number): Promise<JoinStudyResult> {
   const session = await getAuthorizedSession()
@@ -22,9 +62,12 @@ export async function joinStudy(studyId: number): Promise<JoinStudyResult> {
     select: participantStudyJoinResultSelect,
   })
 
+  // Joining again is harmless, so participants who already joined are never turned away here
   if (existing) {
     return existing
   }
+
+  await assertStudyAcceptsNewParticipants(studyId)
 
   return db.participantStudy.create({
     data: {

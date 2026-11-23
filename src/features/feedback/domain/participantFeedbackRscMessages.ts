@@ -9,6 +9,10 @@ export const PARTICIPANT_FEEDBACK_RSC_NOT_ENROLLED =
 export const PARTICIPANT_FEEDBACK_RSC_NO_TEMPLATE =
   "Feedback is not available for this study right now."
 
-/** Feedback hidden: template vs codebook privacy, or privacy check could not complete (participant-safe copy). */
+/**
+ * Feedback hidden: template vs codebook privacy, the template names variables the codebook has not
+ * reviewed yet or the approved extraction lacks, or those checks could not complete
+ * (participant-safe copy).
+ */
 export const PARTICIPANT_FEEDBACK_RSC_MAINTAINED =
   "The feedback page is under maintenance. Please check back later."

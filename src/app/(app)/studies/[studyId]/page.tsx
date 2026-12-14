@@ -13,6 +13,7 @@ import {
   parseStudyIdParam,
 } from "@/src/features/studies"
 import {
+  evaluateStudySetup,
   getStudyPageRsc,
   ResearcherData,
   ParticipantData,
@@ -32,6 +33,7 @@ export default async function StudyPage({ params }: { params: Promise<{ studyId:
     if (pageData.kind === "researcher") {
       const { study } = pageData
       const canEditSetup = canEditStudySetup(study)
+      const { issues } = await evaluateStudySetup(studyId)
 
       return (
         <main>
@@ -41,7 +43,12 @@ export default async function StudyPage({ params }: { params: Promise<{ studyId:
             <StudyStatusControl study={study} />
           </div>
 
-          <SetupProgressCard study={study} canEditStudySetup={canEditSetup} />
+          <SetupProgressCard
+            study={study}
+            canEditStudySetup={canEditSetup}
+            issues={issues}
+            isLive={study.status === "OPEN"}
+          />
 
           <Suspense fallback={<ResearcherDataSkeleton />}>
             <ResearcherData studyId={studyId} study={study} canEditStudySetup={canEditSetup} />

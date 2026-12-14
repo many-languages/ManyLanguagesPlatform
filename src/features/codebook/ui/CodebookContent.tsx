@@ -24,15 +24,7 @@ export type { CodebookContentProps, CodebookContentRef, CodebookStepState } from
 
 const CodebookContent = forwardRef<CodebookContentRef, CodebookContentProps>(
   (
-    {
-      initialVariables,
-      initialGroups,
-      codebook,
-      approvedExtractionId,
-      approvedExtractionApprovedAt,
-      study,
-      onStepStateChange,
-    },
+    { initialVariables, initialGroups, codebook, approvedExtractionId, study, onStepStateChange },
     ref
   ) => {
     const canEditSetup = canEditStudySetup(study)
@@ -42,7 +34,6 @@ const CodebookContent = forwardRef<CodebookContentRef, CodebookContentProps>(
       initialGroups,
       codebook,
       approvedExtractionId,
-      approvedExtractionApprovedAt,
     })
 
     const { isSaving, saveCodebook } = useCodebookSave({

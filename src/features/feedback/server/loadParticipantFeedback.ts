@@ -5,9 +5,8 @@ import type {
   LoadParticipantFeedbackPipelineResult,
   ParticipantFeedbackMarkdownLoadResult,
 } from "@/src/features/feedback/types"
-import { computeFeedbackTemplateValidation } from "./computeFeedbackTemplateValidation"
-import { getPersonalDataViolationsForPersistedTemplate } from "./feedbackTemplatePersonalDataViolations"
-import { getUnreviewedVariableReferencesForPersistedTemplate } from "./feedbackTemplateUnreviewedVariables"
+import { evaluateStudySetup } from "@/src/features/studies/services"
+import { feedbackWithholdingIssues } from "@/src/features/studies/domain/setup/setupIssues"
 import { resolvePersistedFeedbackTemplateVariables } from "./resolvePersistedFeedbackTemplateVariables"
 import { renderStaticFeedbackMarkdownForPersistedTemplate } from "./renderFeedbackServer"
 
@@ -34,22 +33,14 @@ export async function loadParticipantFeedbackViewModel(
     return { kind: "no_template" }
   }
 
-  // Feedback is shown only while the saved template is safe to render. This is decided here, and not
-  // by whether the whole study setup is complete, so participants who already finished keep their
+  // Feedback is shown only while the saved template is safe to render: everything it uses exists
+  // in the approved extraction, is covered by the codebook and is not personal data. This does not
+  // depend on the whole setup being complete, so participants who already finished keep their
   // feedback while the researcher catches up after approving a new extraction on a live study.
   let withheld: boolean
   try {
-    const [privacyViolations, unreviewedReferences, templateValidation] = await Promise.all([
-      getPersonalDataViolationsForPersistedTemplate(studyId, template),
-      // Variables the codebook has not covered yet were never checked for personal data.
-      getUnreviewedVariableReferencesForPersistedTemplate(studyId, template),
-      // A template that names variables the approved extraction lacks would render them as blanks.
-      computeFeedbackTemplateValidation(studyId),
-    ])
-    withheld =
-      privacyViolations.length > 0 ||
-      unreviewedReferences.length > 0 ||
-      templateValidation.status === "INVALID"
+    const { issues } = await evaluateStudySetup(studyId)
+    withheld = feedbackWithholdingIssues(issues).length > 0
   } catch (error) {
     console.error("Error checking whether feedback can be shown:", error)
     // Same UX as policy violations: do not expose internals to participants.

@@ -19,6 +19,7 @@ export {
   verifyResearcherStudyAccess,
   getAllPilotResultsRsc,
   getSetupCompletionRsc,
+  evaluateStudySetup,
 } from "./services"
 
 /** RSC helpers for routes & cross-feature callers */

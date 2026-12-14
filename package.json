@@ -10,6 +10,7 @@
     "validate-setup": "tsx scripts/validate-setup.ts",
     "validate:jatos-architecture": "tsx scripts/validate-jatos-architecture.ts",
     "validate:project-structure": "tsx scripts/validate-project-structure.ts",
+    "report:setup-issues": "tsx scripts/report-setup-issues.ts",
     "validate:architecture": "npm run validate:jatos-architecture && npm run validate:project-structure",
     "studio": "blitz prisma studio",
     "lint": "next lint --dir src --dir db --dir mailers --dir scripts --file next.config.js --file instrumentation.ts --file types.ts",

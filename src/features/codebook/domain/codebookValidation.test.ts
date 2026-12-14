@@ -10,7 +10,6 @@ describe("getCodebookValidationAlerts", () => {
         extraKeys: ["c"],
       },
       approvedExtractionId: null,
-      approvedExtractionApprovedAt: null,
     })
 
     expect(alerts).toHaveLength(1)
@@ -26,36 +25,68 @@ describe("getCodebookValidationAlerts", () => {
     const alerts = getCodebookValidationAlerts({
       codebook: { status: "INVALID", missingKeys: [], extraKeys: [] },
       approvedExtractionId: null,
-      approvedExtractionApprovedAt: null,
     })
 
     expect(alerts).toHaveLength(0)
   })
 
-  it("returns soft warning when codebook predates approved extraction", () => {
+  it("asks for a review when the codebook was saved against another snapshot", () => {
     const alerts = getCodebookValidationAlerts({
       codebook: {
         status: "VALID",
-        updatedAt: new Date("2024-01-01"),
+        reviewedSnapshotId: 4,
+        changesSinceReview: { added: ["followUp.email"], removed: ["old.rt"] },
       },
-      approvedExtractionId: 1,
-      approvedExtractionApprovedAt: new Date("2024-06-01"),
+      approvedExtractionId: 5,
     })
 
-    expect(alerts).toHaveLength(1)
-    expect(alerts[0]).toMatchObject({ kind: "softWarning", variant: "info" })
+    expect(alerts).toEqual([
+      {
+        kind: "notReviewed",
+        variant: "info",
+        added: ["followUp.email"],
+        removed: ["old.rt"],
+      },
+    ])
   })
 
-  it("does not show soft warning when status is INVALID", () => {
+  it("stays quiet when the codebook was never saved against any snapshot (first-time setup)", () => {
+    const alerts = getCodebookValidationAlerts({
+      codebook: { status: "VALID", reviewedSnapshotId: null },
+      approvedExtractionId: 5,
+    })
+
+    expect(alerts).toEqual([])
+  })
+
+  it("stays quiet when the codebook was saved against the approved snapshot", () => {
+    const alerts = getCodebookValidationAlerts({
+      codebook: { status: "VALID", reviewedSnapshotId: 5 },
+      approvedExtractionId: 5,
+    })
+
+    expect(alerts).toEqual([])
+  })
+
+  it("stays quiet when there is no codebook yet or nothing is approved", () => {
+    expect(getCodebookValidationAlerts({ codebook: null, approvedExtractionId: 5 })).toEqual([])
+    expect(
+      getCodebookValidationAlerts({
+        codebook: { status: "NO_EXTRACTION", reviewedSnapshotId: null },
+        approvedExtractionId: null,
+      })
+    ).toEqual([])
+  })
+
+  it("shows only the invalid keys alert when the status is INVALID", () => {
     const alerts = getCodebookValidationAlerts({
       codebook: {
         status: "INVALID",
         missingKeys: ["x"],
         extraKeys: [],
-        updatedAt: new Date("2024-01-01"),
+        reviewedSnapshotId: 1,
       },
       approvedExtractionId: 1,
-      approvedExtractionApprovedAt: new Date("2024-06-01"),
     })
 
     expect(alerts.map((a) => a.kind)).toEqual(["invalidKeys"])
@@ -69,7 +100,6 @@ describe("getCodebookValidationAlerts", () => {
         extraKeys: undefined,
       },
       approvedExtractionId: null,
-      approvedExtractionApprovedAt: null,
     })
 
     expect(alerts).toHaveLength(0)

@@ -16,6 +16,14 @@ export const studySetupCompletedSchema = z.object({
   nextStep: z.string().optional(),
 })
 
+export const studySetupNeedsAttentionSchema = z.object({
+  studyTitle: z.string(),
+  /** What is left to fix, one short sentence each. */
+  reasons: z.array(z.object({ text: z.string() })).min(1),
+  /** True when finished participants currently see a maintenance message instead of feedback. */
+  feedbackWithheld: z.boolean().optional(),
+})
+
 export const dataCollectionStatusChangedSchema = z.object({
   studyTitle: z.string(),
   status: z.enum(["enabled", "disabled"]),
@@ -40,6 +48,7 @@ export const newStudyPendingAdminReviewSchema = z.object({
 export const templateSchemaMap: Record<string, z.ZodSchema<any>> = {
   dataCollectionStarted: dataCollectionStartedSchema,
   studySetupCompleted: studySetupCompletedSchema,
+  studySetupNeedsAttention: studySetupNeedsAttentionSchema,
   dataCollectionStatusChanged: dataCollectionStatusChangedSchema,
   adminStudyApproved: adminStudyApprovedSchema,
   adminStudyRejected: adminStudyRejectedSchema,

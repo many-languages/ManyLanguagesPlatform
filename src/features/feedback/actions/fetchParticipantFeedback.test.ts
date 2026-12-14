@@ -2,9 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 
 const mocks = vi.hoisted(() => ({
   getFeedbackTemplateForParticipantRsc: vi.fn(),
-  getPersonalDataViolationsForPersistedTemplate: vi.fn(),
-  getUnreviewedVariableReferencesForPersistedTemplate: vi.fn(),
-  computeFeedbackTemplateValidation: vi.fn(),
+  evaluateStudySetup: vi.fn(),
   resolvePersistedFeedbackTemplateVariables: vi.fn(),
   getParticipantFeedback: vi.fn(),
 }))
@@ -13,18 +11,8 @@ vi.mock("@/src/features/feedback/server/getFeedbackTemplate", () => ({
   getFeedbackTemplateForParticipantRsc: mocks.getFeedbackTemplateForParticipantRsc,
 }))
 
-vi.mock("@/src/features/feedback/server/feedbackTemplatePersonalDataViolations", () => ({
-  getPersonalDataViolationsForPersistedTemplate:
-    mocks.getPersonalDataViolationsForPersistedTemplate,
-}))
-
-vi.mock("@/src/features/feedback/server/feedbackTemplateUnreviewedVariables", () => ({
-  getUnreviewedVariableReferencesForPersistedTemplate:
-    mocks.getUnreviewedVariableReferencesForPersistedTemplate,
-}))
-
-vi.mock("@/src/features/feedback/server/computeFeedbackTemplateValidation", () => ({
-  computeFeedbackTemplateValidation: mocks.computeFeedbackTemplateValidation,
+vi.mock("@/src/features/studies/services", () => ({
+  evaluateStudySetup: mocks.evaluateStudySetup,
 }))
 
 vi.mock("@/src/features/feedback/server/resolvePersistedFeedbackTemplateVariables", () => ({
@@ -48,6 +36,21 @@ const enrolledTemplate = {
   updatedAt: new Date("2026-01-01"),
 }
 
+type Issue = { code: string; step: 4 | 5 | 6; variableNames: string[] }
+
+const issue = (code: string, step: 4 | 5 | 6, variableNames: string[] = []): Issue => ({
+  code,
+  step,
+  variableNames,
+})
+
+const evaluation = (...issues: Issue[]) => ({
+  uploadId: 1,
+  issues,
+  step5Completed: issues.length === 0,
+  step6Completed: issues.length === 0,
+})
+
 const loadedEnriched = {
   id: 101,
   comment: "alice-pseudonym",
@@ -57,13 +60,7 @@ const loadedEnriched = {
 describe("fetchParticipantFeedbackAction (participant feedback boundary)", () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    mocks.getPersonalDataViolationsForPersistedTemplate.mockResolvedValue([])
-    mocks.getUnreviewedVariableReferencesForPersistedTemplate.mockResolvedValue([])
-    mocks.computeFeedbackTemplateValidation.mockResolvedValue({
-      status: "VALID",
-      missingVariableNames: [],
-      extraVariableNames: [],
-    })
+    mocks.evaluateStudySetup.mockResolvedValue(evaluation())
     mocks.resolvePersistedFeedbackTemplateVariables.mockResolvedValue({
       requiredVariableNames: null,
       variableKeysAllowlist: [],
@@ -101,7 +98,9 @@ describe("fetchParticipantFeedbackAction (participant feedback boundary)", () =>
       userId: 5,
       participantStudyId: 99,
     })
-    mocks.getPersonalDataViolationsForPersistedTemplate.mockResolvedValue(["email"])
+    mocks.evaluateStudySetup.mockResolvedValue(
+      evaluation(issue("feedback.personal_data", 6, ["email"]))
+    )
 
     await expect(
       fetchParticipantFeedbackAction(studyId, "alice-pseudonym", jatosStudyId)
@@ -119,7 +118,12 @@ describe("fetchParticipantFeedbackAction (participant feedback boundary)", () =>
       userId: 5,
       participantStudyId: 99,
     })
-    mocks.getUnreviewedVariableReferencesForPersistedTemplate.mockResolvedValue(["followUp.email"])
+    mocks.evaluateStudySetup.mockResolvedValue(
+      evaluation(
+        issue("codebook.uncovered_variables", 5, ["followUp.email"]),
+        issue("feedback.unreviewed_variables", 6, ["followUp.email"])
+      )
+    )
 
     await expect(
       fetchParticipantFeedbackAction(studyId, "alice-pseudonym", jatosStudyId)
@@ -137,11 +141,9 @@ describe("fetchParticipantFeedbackAction (participant feedback boundary)", () =>
       userId: 5,
       participantStudyId: 99,
     })
-    mocks.computeFeedbackTemplateValidation.mockResolvedValue({
-      status: "INVALID",
-      missingVariableNames: ["scoreA"],
-      extraVariableNames: [],
-    })
+    mocks.evaluateStudySetup.mockResolvedValue(
+      evaluation(issue("feedback.missing_variables", 6, ["scoreA"]))
+    )
 
     await expect(
       fetchParticipantFeedbackAction(studyId, "alice-pseudonym", jatosStudyId)
@@ -150,6 +152,63 @@ describe("fetchParticipantFeedbackAction (participant feedback boundary)", () =>
       loaded: { kind: "maintained" },
     })
     expect(mocks.getParticipantFeedback).not.toHaveBeenCalled()
+  })
+
+  it("returns maintained while the study has no approved extraction and the template uses variables", async () => {
+    mocks.getFeedbackTemplateForParticipantRsc.mockResolvedValue({
+      kind: "ok",
+      template: enrolledTemplate,
+      userId: 5,
+      participantStudyId: 99,
+    })
+    mocks.evaluateStudySetup.mockResolvedValue(
+      evaluation(issue("extraction.missing", 4), issue("feedback.missing_variables", 6, ["score"]))
+    )
+
+    await expect(
+      fetchParticipantFeedbackAction(studyId, "alice-pseudonym", jatosStudyId)
+    ).resolves.toEqual({
+      kind: "done",
+      loaded: { kind: "maintained" },
+    })
+    expect(mocks.getParticipantFeedback).not.toHaveBeenCalled()
+  })
+
+  it("still serves a template without variables while no extraction is approved", async () => {
+    mocks.getFeedbackTemplateForParticipantRsc.mockResolvedValue({
+      kind: "ok",
+      template: enrolledTemplate,
+      userId: 5,
+      participantStudyId: 99,
+    })
+    mocks.evaluateStudySetup.mockResolvedValue(evaluation(issue("extraction.missing", 4)))
+
+    const result = await fetchParticipantFeedbackAction(studyId, "alice-pseudonym", jatosStudyId)
+
+    expect(result).toMatchObject({ kind: "done", loaded: { kind: "loaded" } })
+  })
+
+  it("keeps serving feedback that is only waiting for the researcher to review again", async () => {
+    mocks.getFeedbackTemplateForParticipantRsc.mockResolvedValue({
+      kind: "ok",
+      template: enrolledTemplate,
+      userId: 5,
+      participantStudyId: 99,
+    })
+    // A re-approval added variables the template does not use. Setup is incomplete, so nobody new
+    // can join, but nothing the template shows is affected.
+    mocks.evaluateStudySetup.mockResolvedValue(
+      evaluation(
+        issue("codebook.not_reviewed", 5),
+        issue("codebook.uncovered_variables", 5, ["followUp.email"]),
+        issue("feedback.not_reviewed", 6)
+      )
+    )
+
+    const result = await fetchParticipantFeedbackAction(studyId, "alice-pseudonym", jatosStudyId)
+
+    expect(result).toMatchObject({ kind: "done", loaded: { kind: "loaded" } })
+    expect(mocks.getParticipantFeedback).toHaveBeenCalledTimes(1)
   })
 
   it("returns maintained when privacy policy checks throw (fail closed for participants)", async () => {
@@ -159,28 +218,7 @@ describe("fetchParticipantFeedbackAction (participant feedback boundary)", () =>
       userId: 5,
       participantStudyId: 99,
     })
-    mocks.getPersonalDataViolationsForPersistedTemplate.mockRejectedValue(new Error("db failure"))
-    vi.spyOn(console, "error").mockImplementation(() => {})
-
-    await expect(
-      fetchParticipantFeedbackAction(studyId, "alice-pseudonym", jatosStudyId)
-    ).resolves.toEqual({
-      kind: "done",
-      loaded: { kind: "maintained" },
-    })
-    expect(mocks.getParticipantFeedback).not.toHaveBeenCalled()
-  })
-
-  it("returns maintained when the unreviewed-variable check throws (fail closed for participants)", async () => {
-    mocks.getFeedbackTemplateForParticipantRsc.mockResolvedValue({
-      kind: "ok",
-      template: enrolledTemplate,
-      userId: 5,
-      participantStudyId: 99,
-    })
-    mocks.getUnreviewedVariableReferencesForPersistedTemplate.mockRejectedValue(
-      new Error("db failure")
-    )
+    mocks.evaluateStudySetup.mockRejectedValue(new Error("db failure"))
     vi.spyOn(console, "error").mockImplementation(() => {})
 
     await expect(

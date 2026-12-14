@@ -227,6 +227,8 @@ describe("feedback/codebook persistence authorization", () => {
     await expect(updateVariableCodebookRsc(input)).resolves.toEqual({
       success: true,
       feedbackPersonalDataConflict: false,
+      // The codebook is complete now; only the feedback template still has to be written.
+      issues: [{ code: "feedback.not_reviewed", step: 6, variableNames: [] }],
     })
 
     const codebook = await db.codebook.findUniqueOrThrow({

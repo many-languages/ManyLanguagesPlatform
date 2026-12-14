@@ -4,6 +4,7 @@ import ResultsCardWrapper from "./ResultsCardWrapper"
 import { Alert } from "@/src/components/ui/Alert"
 import { isSetupComplete } from "../../domain/setup/setupStatus"
 import { studySetupStepPath } from "../../domain/setup/setupRoutes"
+import { DOWNLOADS_BLOCKED_BY_SETUP_MESSAGE } from "../../domain/setup/setupMessages"
 import type { StudyWithRelations } from "../../types"
 import { ResearcherFeedbackData } from "@/src/features/feedback/index.server"
 import StudyInformationCard from "../shared/StudyInformationCard"
@@ -81,9 +82,14 @@ export default async function ResearcherData({
     )
   }
 
-  // If setup not complete, don't show JATOS data
+  // While setup is not complete, a study without responses has nothing to show yet. A study that
+  // already has participants keeps its participant list and results, so the researcher can still
+  // see who took part while fixing the setup; only the downloads below are held back.
   if (!setupComplete) {
-    return <UnfinishedStudyLifecycleActions studyId={studyId} study={study} hasJatosUpload />
+    const hasResponses = await studyHasParticipantResponsesSafe(studyId)
+    if (hasResponses !== true) {
+      return <UnfinishedStudyLifecycleActions studyId={studyId} study={study} hasJatosUpload />
+    }
   }
 
   const loaded = await loadResearcherStudyData({ studyId, study, jatosStudyId })
@@ -159,10 +165,13 @@ export default async function ResearcherData({
         studyId={studyId}
         hasApprovedExtraction={Boolean(latestUpload?.approvedExtractionId)}
         hasResults={loaded.hasResults}
+        downloadsBlockedReason={setupComplete ? undefined : DOWNLOADS_BLOCKED_BY_SETUP_MESSAGE}
       />
 
-      {/* Feedback preview with pilot results */}
-      <ResearcherFeedbackData studyId={studyId} canEditStudySetup={canEditStudySetup} />
+      {/* Feedback preview with pilot results; it needs a finished setup to be meaningful */}
+      {setupComplete && (
+        <ResearcherFeedbackData studyId={studyId} canEditStudySetup={canEditStudySetup} />
+      )}
     </>
   )
 }

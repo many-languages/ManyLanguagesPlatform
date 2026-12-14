@@ -8,6 +8,8 @@ import {
   assertStudyDeleteAllowedByResponses,
   assertStudyNotArchived,
 } from "./studyLifecycle"
+import { isStudySetupComplete } from "./studySetupStatus"
+import { LAUNCH_BLOCKED_BY_SETUP_MESSAGE } from "../domain/setup/setupMessages"
 
 async function performArchiveStudy(studyId: number, userId: number, role: UserRole) {
   if (role !== "ADMIN" && role !== "SUPERADMIN") {
@@ -139,6 +141,12 @@ export async function updateStudyStatus(input: { studyId: number; status: "OPEN"
     throw new Error(
       "Study must be approved by an administrator before data collection can be launched."
     )
+  }
+
+  // Pausing is always allowed; launching needs a complete setup, the same rule the scheduler and
+  // the admin bulk action apply. Without it the button being disabled was the only guard.
+  if (input.status === "OPEN" && !(await isStudySetupComplete(input.studyId))) {
+    throw new Error(LAUNCH_BLOCKED_BY_SETUP_MESSAGE)
   }
 
   const study = await db.study.update({

@@ -10,8 +10,7 @@ import { getCodebookDataRsc } from "@/src/features/codebook/index.server"
 
 async function Step5ContentWrapper({ study }: { study: StudyWithRelations }) {
   const studyId = study.id
-  const { variables, groups, codebook, approvedExtractionId, approvedExtractionApprovedAt } =
-    await getCodebookDataRsc(studyId)
+  const { variables, groups, codebook, approvedExtractionId } = await getCodebookDataRsc(studyId)
 
   return (
     <>
@@ -33,7 +32,6 @@ async function Step5ContentWrapper({ study }: { study: StudyWithRelations }) {
             : null
         }
         approvedExtractionId={approvedExtractionId}
-        approvedExtractionApprovedAt={approvedExtractionApprovedAt}
       />
     </>
   )

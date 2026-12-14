@@ -16,8 +16,9 @@ import {
   serializeExtractionBundle,
   type SerializedExtractionBundle,
 } from "../domain/setup/serializeExtractionBundle"
-import { computeFeedbackTemplateValidation } from "@/src/features/feedback/index.server"
-import { computeCodebookValidation } from "@/src/features/codebook/index.server"
+import { carryReviewStampsForward, lockUploadRow, recomputeSetupFlags } from "./setupEvaluation"
+import { notifySetupNeedsAttention } from "./notifySetupNeedsAttention"
+import { isStudySetupComplete } from "./studySetupStatus"
 
 function buildExtractionOutputHash(
   bundle: ReturnType<typeof extractVariableBundleFromResults>
@@ -162,7 +163,9 @@ export async function approveExtraction(input: {
       observationCount: bundle.observations.length,
     }
 
-    return db.$transaction(async (tx) => {
+    const wasComplete = await isStudySetupComplete(input.studyId)
+
+    const approved = await db.$transaction(async (tx) => {
       const pilotDatasetSnapshot = await tx.pilotDatasetSnapshot.upsert({
         where: {
           jatosStudyUploadId_pilotDatasetHash: {
@@ -227,6 +230,13 @@ export async function approveExtraction(input: {
         })
       }
 
+      await lockUploadRow(tx, latestUpload.id)
+      const { approvedExtractionId: previousSnapshotId } =
+        await tx.jatosStudyUpload.findUniqueOrThrow({
+          where: { id: latestUpload.id },
+          select: { approvedExtractionId: true },
+        })
+
       await tx.jatosStudyUpload.update({
         where: { id: latestUpload.id },
         data: {
@@ -235,27 +245,22 @@ export async function approveExtraction(input: {
         },
       })
 
-      const feedbackValidation = await computeFeedbackTemplateValidation(input.studyId, tx)
-      const codebookValidation = await computeCodebookValidation(input.studyId, tx)
-
-      if (feedbackValidation?.status === "INVALID") {
-        await tx.jatosStudyUpload.update({
-          where: { id: latestUpload.id },
-          data: { step6Completed: false },
-        })
-      }
-
-      if (codebookValidation?.status === "INVALID") {
-        await tx.jatosStudyUpload.update({
-          where: { id: latestUpload.id },
-          data: { step5Completed: false },
-        })
-      }
+      // Steps 5 and 6 follow from the new snapshot: reviews carry over only when the variables
+      // are unchanged, and everything the new snapshot breaks is flagged by the recompute.
+      await carryReviewStampsForward(tx, {
+        studyId: input.studyId,
+        previousSnapshotId,
+        nextSnapshotId: extractionSnapshot.id,
+      })
+      await recomputeSetupFlags(tx, input.studyId)
 
       return {
         extractionSnapshotId: extractionSnapshot.id,
         variableCount: bundle.variables.length,
       }
     })
+
+    await notifySetupNeedsAttention(input.studyId, { wasComplete })
+    return approved
   })
 }

@@ -4,7 +4,10 @@ export type CodebookValidationSnapshot = {
   status?: CodebookValidationStatus
   missingKeys?: string[] | null
   extraKeys?: string[] | null
-  updatedAt?: Date | string | null
+  /** Snapshot the codebook was last saved against; null when it was never reviewed. */
+  reviewedSnapshotId?: number | null
+  /** What changed between that snapshot and the approved one, when they differ. */
+  changesSinceReview?: { added: string[]; removed: string[] } | null
 } | null
 
 export type CodebookInvalidKeysAlert = {
@@ -14,12 +17,16 @@ export type CodebookInvalidKeysAlert = {
   extraKeys: string[]
 }
 
-export type CodebookSoftWarningAlert = {
-  kind: "softWarning"
+export type CodebookNotReviewedAlert = {
+  kind: "notReviewed"
   variant: "info"
+  /** DSL names of variables that appeared since the last review. */
+  added: string[]
+  /** DSL names of variables that disappeared since the last review. */
+  removed: string[]
 }
 
-export type CodebookValidationAlert = CodebookInvalidKeysAlert | CodebookSoftWarningAlert
+export type CodebookValidationAlert = CodebookInvalidKeysAlert | CodebookNotReviewedAlert
 
 function normalizeKeyList(keys: string[] | null | undefined): string[] {
   return Array.isArray(keys) ? keys : []
@@ -28,9 +35,8 @@ function normalizeKeyList(keys: string[] | null | undefined): string[] {
 export function getCodebookValidationAlerts(params: {
   codebook: CodebookValidationSnapshot
   approvedExtractionId: number | null
-  approvedExtractionApprovedAt: Date | string | null
 }): CodebookValidationAlert[] {
-  const { codebook, approvedExtractionId, approvedExtractionApprovedAt } = params
+  const { codebook, approvedExtractionId } = params
   const alerts: CodebookValidationAlert[] = []
 
   const missingKeys = normalizeKeyList(codebook?.missingKeys)
@@ -46,19 +52,22 @@ export function getCodebookValidationAlerts(params: {
     })
   }
 
-  const codebookUpdatedAt = codebook?.updatedAt ? new Date(codebook.updatedAt) : null
-  const approvedExtractionAt = approvedExtractionApprovedAt
-    ? new Date(approvedExtractionApprovedAt)
-    : null
-
+  // Every variable has an entry, but the codebook was last saved for different variables (a
+  // changed build, or more pilot runs that found new ones under a group). Saving confirms it.
+  // A codebook that was never saved is the normal first-time setup, so it gets no card.
   if (
-    validationStatus === "VALID" &&
+    codebook &&
+    validationStatus !== "INVALID" &&
     approvedExtractionId !== null &&
-    approvedExtractionAt !== null &&
-    codebookUpdatedAt !== null &&
-    codebookUpdatedAt < approvedExtractionAt
+    codebook.reviewedSnapshotId != null &&
+    codebook.reviewedSnapshotId !== approvedExtractionId
   ) {
-    alerts.push({ kind: "softWarning", variant: "info" })
+    alerts.push({
+      kind: "notReviewed",
+      variant: "info",
+      added: codebook.changesSinceReview?.added ?? [],
+      removed: codebook.changesSinceReview?.removed ?? [],
+    })
   }
 
   return alerts

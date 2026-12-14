@@ -54,7 +54,6 @@ export {
   getCompletedSteps,
   getSetupStatusLabel,
   getSetupProgress,
-  step6NeedsRevision,
   toSetupStatusStudy,
   getNextSetupStepUrl,
   getPostStepNavigationUrl,

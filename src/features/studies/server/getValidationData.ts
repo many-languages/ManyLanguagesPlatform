@@ -28,6 +28,8 @@ export interface ValidationData {
     id: number
     pilotRunIds: number[] | null
     pilotDatasetHash: string | null
+    /** Variables the approved extraction holds, to tell what a new approval would change. */
+    variables: { variableKey: string; dslKey: string }[]
   } | null
 }
 
@@ -59,6 +61,7 @@ export const getValidationDataRsc = cache(async (studyId: number): Promise<Valid
           approvedExtraction: {
             select: {
               id: true,
+              variables: { select: { variableKey: true, dslKey: true } },
               pilotDatasetSnapshot: {
                 select: {
                   pilotRunIds: true,
@@ -121,6 +124,7 @@ export const getValidationDataRsc = cache(async (studyId: number): Promise<Valid
             : null,
           pilotDatasetHash:
             latestUpload.approvedExtraction.pilotDatasetSnapshot?.pilotDatasetHash ?? null,
+          variables: latestUpload.approvedExtraction.variables,
         }
       : null,
   }

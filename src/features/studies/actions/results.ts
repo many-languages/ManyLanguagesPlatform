@@ -8,6 +8,9 @@ import {
   type DownloadPayload,
 } from "@/src/lib/jatos/jatosAccessService"
 import { isJatosMappedError, mapJatosErrorToUserMessage } from "@/src/lib/jatos/errors"
+import { DOWNLOADS_BLOCKED_BY_SETUP_MESSAGE } from "../domain/setup/setupMessages"
+import { isStudySetupComplete } from "../server/studySetupStatus"
+import { verifyResearcherStudyAccess } from "../server/verifyResearcherStudyAccess"
 import type { ResearcherRawResultInspectorPayload } from "../types"
 
 export async function downloadResultsAction(
@@ -18,6 +21,14 @@ export async function downloadResultsAction(
     const userId = session.userId
     if (userId == null) {
       return { success: false, error: "Not authenticated" }
+    }
+
+    // Downloads are held back while setup is incomplete, so a researcher whose study lost its
+    // codebook or feedback review has to deal with that first. Access is verified before the
+    // setup state is revealed.
+    await verifyResearcherStudyAccess(studyId, userId)
+    if (!(await isStudySetupComplete(studyId))) {
+      return { success: false, error: DOWNLOADS_BLOCKED_BY_SETUP_MESSAGE }
     }
 
     const payload = await downloadAllResultsForResearcher({ studyId, userId })

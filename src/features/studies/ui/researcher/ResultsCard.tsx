@@ -36,6 +36,7 @@ export default function ResultsCard({
   studyId,
   hasApprovedExtraction,
   hasResults,
+  downloadsBlockedReason,
 }: ResultsCardProps) {
   const router = useRouter()
   const [enrichedResults, setEnrichedResults] = useState(rawResultInspectorPayload.enrichedResults)
@@ -45,7 +46,8 @@ export default function ResultsCard({
     resultComponents.map((component) => component.uuid)
   )
 
-  const cleanedDownloadEnabled = hasApprovedExtraction && hasResults
+  const downloadsBlocked = downloadsBlockedReason !== undefined
+  const cleanedDownloadEnabled = hasApprovedExtraction && hasResults && !downloadsBlocked
 
   // ✅ Build a single unified component map with colors
   const componentsWithColors = useMemo(() => {
@@ -179,14 +181,19 @@ export default function ResultsCard({
             Inspect Raw Results
           </AsyncButton>
           {/* Download all data */}
-          <DownloadResultsButton studyId={studyId} />
+          <DownloadResultsButton
+            studyId={studyId}
+            enabled={!downloadsBlocked}
+            disabledReason={downloadsBlockedReason}
+          />
           <DownloadCleanedResultsButton
             studyId={studyId}
             enabled={cleanedDownloadEnabled}
             disabledReason={
-              cleanedDownloadEnabled
+              downloadsBlockedReason ??
+              (cleanedDownloadEnabled
                 ? undefined
-                : "Requires an approved extraction and at least one result (participant or pilot)."
+                : "Requires an approved extraction and at least one result (participant or pilot).")
             }
           />
           {/* Open Inspector */}

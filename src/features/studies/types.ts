@@ -80,6 +80,8 @@ export interface ResultsCardProps {
   hasApprovedExtraction: boolean
   /** True when JATOS metadata reports at least one result without exposing raw result data. */
   hasResults: boolean
+  /** When set, both downloads are disabled and this explains why (setup is not complete). */
+  downloadsBlockedReason?: string
 }
 
 export interface AdminStudyLatestUploadDto {

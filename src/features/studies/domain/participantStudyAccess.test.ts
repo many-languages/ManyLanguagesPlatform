@@ -1,24 +1,5 @@
 import { describe, expect, it } from "vitest"
-import {
-  participantMayRunStudy,
-  participantMayViewStudyPage,
-  studyAcceptsNewParticipants,
-} from "./participantStudyAccess"
-
-describe("participantMayViewStudyPage", () => {
-  it("shows the page for everyone while setup is complete", () => {
-    expect(participantMayViewStudyPage({ setupComplete: true, completed: false })).toBe(true)
-    expect(participantMayViewStudyPage({ setupComplete: true, completed: true })).toBe(true)
-  })
-
-  it("keeps the page for participants who already finished when setup is incomplete", () => {
-    expect(participantMayViewStudyPage({ setupComplete: false, completed: true })).toBe(true)
-  })
-
-  it("only shows the notice to everyone else when setup is incomplete", () => {
-    expect(participantMayViewStudyPage({ setupComplete: false, completed: false })).toBe(false)
-  })
-})
+import { participantMayRunStudy, studyAcceptsNewParticipants } from "./participantStudyAccess"
 
 describe("participantMayRunStudy", () => {
   it("allows an active participant on an open, fully set up study", () => {

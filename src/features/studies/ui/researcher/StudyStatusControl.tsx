@@ -24,7 +24,8 @@ export default function StudyStatusControl({ study }: StudyStatusControlProps) {
   const canLaunch = isApproved && setupComplete
   const isArchived = study.archived
   const [isOpen, setIsOpen] = useState(study.status === "OPEN")
-  const disabled = !canLaunch || isArchived
+  // A live study can always be paused, even when its setup has become incomplete.
+  const disabled = isArchived || (!isOpen && !canLaunch)
 
   const handleToggle = async () => {
     const nextIsOpen = !isOpen
@@ -42,6 +43,9 @@ export default function StudyStatusControl({ study }: StudyStatusControlProps) {
       toast.error(message)
     }
   }
+
+  // Still open, but the server refuses new participants until setup is complete again.
+  const openButBlocked = isOpen && !setupComplete && !isArchived
 
   const disabledTip = isArchived
     ? "Archived studies cannot be launched or paused. Unarchive the study first — archiving turns data collection off automatically."
@@ -67,6 +71,14 @@ export default function StudyStatusControl({ study }: StudyStatusControlProps) {
           {isOpen ? "Pause" : "Launch"}
         </button>
       </span>
+      {openButBlocked && (
+        <span
+          className="tooltip tooltip-bottom inline-flex"
+          data-tip="Setup is incomplete, so new participants cannot join and downloads are paused. This clears when you finish setup. The study stays open."
+        >
+          <StatusBadge label="Open, not accepting participants" variant="warning" />
+        </span>
+      )}
     </div>
   )
 }

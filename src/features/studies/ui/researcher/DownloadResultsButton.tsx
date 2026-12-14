@@ -7,9 +7,16 @@ import { AsyncButton } from "@/src/components/ui/AsyncButton"
 
 interface DownloadResultsButtonProps {
   studyId: number
+  /** When false, the button is disabled and `disabledReason` explains why. */
+  enabled?: boolean
+  disabledReason?: string
 }
 
-export default function DownloadResultsButton({ studyId }: DownloadResultsButtonProps) {
+export default function DownloadResultsButton({
+  studyId,
+  enabled = true,
+  disabledReason,
+}: DownloadResultsButtonProps) {
   const handleDownload = async () => {
     toast.loading("Preparing results...", { id: "download" })
 
@@ -41,14 +48,25 @@ export default function DownloadResultsButton({ studyId }: DownloadResultsButton
     }
   }
 
-  return (
+  const button = (
     <AsyncButton
       onClick={handleDownload}
       loadingText="Downloading"
       className="btn btn-accent inline-flex items-center gap-2"
+      disabled={!enabled}
     >
       <ArrowDownTrayIcon className="h-5 w-5" />
       Download All Results (ZIP archive)
     </AsyncButton>
   )
+
+  if (!enabled && disabledReason) {
+    return (
+      <span className="tooltip tooltip-top inline-block" data-tip={disabledReason}>
+        <span className="inline-block">{button}</span>
+      </span>
+    )
+  }
+
+  return button
 }

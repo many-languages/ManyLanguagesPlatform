@@ -40,7 +40,10 @@ export interface CodebookContentSnapshot {
   status?: "VALID" | "INVALID" | "NO_CODEBOOK" | "NO_EXTRACTION" | null
   missingKeys?: string[] | null
   extraKeys?: string[] | null
-  updatedAt?: Date | string
+  /** Snapshot the codebook was last saved against; null when it was never reviewed. */
+  reviewedSnapshotId?: number | null
+  /** What changed between that snapshot and the approved one, when they differ. */
+  changesSinceReview?: { added: string[]; removed: string[] } | null
 }
 
 export interface CodebookStepState {
@@ -57,7 +60,6 @@ export interface CodebookContentProps {
   initialGroups: CodebookInitialGroup[]
   codebook: CodebookContentSnapshot | null
   approvedExtractionId: number | null
-  approvedExtractionApprovedAt: Date | string | null
   study: StudyWithRelations
   onStepStateChange?: (state: CodebookStepState) => void
 }

@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useMemo, useState } from "react"
 import { useRouter } from "next/navigation"
 import type { Route } from "next"
 import { useMutation } from "@blitzjs/rpc"
@@ -12,7 +12,10 @@ import type { ValidationData } from "@/src/features/studies/server/getValidation
 import { AsyncButton } from "@/src/components/ui/AsyncButton"
 import { studySetupStepPath } from "../../../../domain/setup/setupRoutes"
 import Step4Instructions from "./Step4Instructions"
+import ReapproveExtractionModal from "./ReapproveExtractionModal"
 import { useExtractionBundle } from "./useExtractionBundle"
+import { describeExtractionDrift } from "../../../../domain/setup/extractionDrift"
+import { Alert } from "@/src/components/ui/Alert"
 
 import type { StudyWithRelations } from "../../../../types"
 
@@ -51,18 +54,49 @@ export default function Step4Content({ validationData, study }: Step4ContentProp
   const diagnosticsWarningCount =
     (dashboardStats?.variableWarningCount ?? 0) + (dashboardStats?.structuralWarningCount ?? 0)
 
-  const handleComplete = async () => {
+  // Pilot runs added since the approval are only used once the extraction is approved again.
+  const drift = useMemo(
+    () =>
+      describeExtractionDrift({
+        approvedRunIds: validationData.approvedExtraction?.pilotRunIds ?? null,
+        approvedVariables: validationData.approvedExtraction?.variables ?? [],
+        currentRunIds: validationData.pilotResults.map((run) => run.id),
+        currentVariables: activeBundle?.variables ?? null,
+      }),
+    [validationData.approvedExtraction, validationData.pilotResults, activeBundle]
+  )
+  const needsReapproval = step4Completed && drift.pilotRunsChanged
+  const isLive = study.status === "OPEN"
+  const [confirmOpen, setConfirmOpen] = useState(false)
+
+  const approveAndContinue = async () => {
     try {
-      if (step4Completed) {
-        router.push(studySetupStepPath(studyId, 5) as Route)
-        return
-      }
       await approveExtractionMutation({ studyId: study.id })
+      setConfirmOpen(false)
       router.refresh()
       router.push(studySetupStepPath(studyId, 5) as Route)
     } catch {
       toast.error("Failed to save step 4 completion. Please try again.")
     }
+  }
+
+  const handleComplete = async () => {
+    if (step4Completed && !needsReapproval) {
+      router.push(studySetupStepPath(studyId, 5) as Route)
+      return
+    }
+    // Without an extraction of the current runs nobody can say what approving would change, so
+    // run it first and let the researcher see the result.
+    if (needsReapproval && !drift.variablesKnown) {
+      await handleRunExtraction()
+      return
+    }
+    // Approving again changes what has to be reviewed only when the variables themselves change.
+    if (needsReapproval && drift.variablesChanged) {
+      setConfirmOpen(true)
+      return
+    }
+    await approveAndContinue()
   }
 
   if (!hasPilotResults) {
@@ -87,6 +121,33 @@ export default function Step4Content({ validationData, study }: Step4ContentProp
 
   return (
     <div className="space-y-6">
+      {needsReapproval && (
+        <Alert variant="warning">
+          <div className="space-y-2">
+            <p>
+              You have pilot runs that are not part of the approved variables yet.{" "}
+              {!drift.variablesKnown
+                ? "Run the extraction to see whether they add new variables."
+                : drift.variablesChanged
+                ? "Approving them changes the variable list, so the codebook and the feedback template need a new review."
+                : "They add no new variables, so approving them changes nothing to review."}
+            </p>
+            {drift.added.length > 0 && (
+              <div>
+                <div className="font-semibold">New variables</div>
+                <div className="text-sm break-words">{drift.added.join(", ")}</div>
+              </div>
+            )}
+            {drift.removed.length > 0 && (
+              <div>
+                <div className="font-semibold">Variables no longer extracted</div>
+                <div className="text-sm break-words">{drift.removed.join(", ")}</div>
+              </div>
+            )}
+          </div>
+        </Alert>
+      )}
+
       {!activeBundle && (
         <div className="p-12 text-center bg-base-100 rounded-lg border border-dashed border-base-300">
           <h3 className="text-lg font-semibold mb-2">No Extraction Data</h3>
@@ -241,7 +302,13 @@ export default function Step4Content({ validationData, study }: Step4ContentProp
         next="step5"
         disableNext={!hasPilotResults || !activeBundle || !hasExtractedVariables}
         onNext={handleComplete}
-        nextLabel="Approve Extraction"
+        nextLabel={
+          needsReapproval
+            ? "Approve Updated Extraction"
+            : step4Completed
+            ? "Next"
+            : "Approve Extraction"
+        }
         nextTooltip={
           !hasPilotResults
             ? "No pilot results found. Please collect pilot responses first."
@@ -251,6 +318,15 @@ export default function Step4Content({ validationData, study }: Step4ContentProp
             ? "No variables were extracted. Review diagnostics or pilot data and run extraction again."
             : undefined
         }
+      />
+
+      <ReapproveExtractionModal
+        open={confirmOpen}
+        added={drift.added}
+        removed={drift.removed}
+        isLive={isLive}
+        onConfirm={approveAndContinue}
+        onCancel={() => setConfirmOpen(false)}
       />
     </div>
   )

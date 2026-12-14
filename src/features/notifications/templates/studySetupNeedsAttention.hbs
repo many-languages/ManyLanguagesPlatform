@@ -1,0 +1,17 @@
+<div>
+  <p>
+    The study
+    <strong>{{studyTitle}}</strong>
+    needs your attention. New participants cannot join and downloads are paused until its setup is
+    complete again.
+  </p>
+  <ul>
+    {{#reasons}}
+      <li>{{text}}</li>
+    {{/reasons}}
+  </ul>
+  {{#feedbackWithheld}}
+    <p>Participants who already finished currently see a maintenance message instead of their
+      feedback.</p>
+  {{/feedbackWithheld}}
+</div>

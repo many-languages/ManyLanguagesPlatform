@@ -70,17 +70,17 @@ export async function updateStudyBatch(input: { studyId: number; jatosBatchId: n
 }
 
 /**
- * Trusted server-side setup flag writer.
+ * Trusted server-side writer for the setup steps the researcher performs themselves (1 to 3).
  * Do not expose this as a generic client/RPC boundary; each workflow must prove its own step.
+ *
+ * Step 4 is written when an extraction is approved, and steps 5 and 6 only by
+ * `recomputeSetupFlags`, because they are derived from the approved snapshot.
  */
 export async function applySetupCompletionFlags(input: {
   studyId: number
   step1Completed?: boolean
   step2Completed?: boolean
   step3Completed?: boolean
-  step4Completed?: boolean
-  step5Completed?: boolean
-  step6Completed?: boolean
 }) {
   const { studyId, ...completionFlags } = input
 
@@ -89,9 +89,6 @@ export async function applySetupCompletionFlags(input: {
       step1Completed?: boolean
       step2Completed?: boolean
       step3Completed?: boolean
-      step4Completed?: boolean
-      step5Completed?: boolean
-      step6Completed?: boolean
     } = {}
 
     if (completionFlags.step1Completed !== undefined) {
@@ -102,15 +99,6 @@ export async function applySetupCompletionFlags(input: {
     }
     if (completionFlags.step3Completed !== undefined) {
       updateData.step3Completed = completionFlags.step3Completed
-    }
-    if (completionFlags.step4Completed !== undefined) {
-      updateData.step4Completed = completionFlags.step4Completed
-    }
-    if (completionFlags.step5Completed !== undefined) {
-      updateData.step5Completed = completionFlags.step5Completed
-    }
-    if (completionFlags.step6Completed !== undefined) {
-      updateData.step6Completed = completionFlags.step6Completed
     }
 
     const latestUpload = await db.jatosStudyUpload.findFirst({

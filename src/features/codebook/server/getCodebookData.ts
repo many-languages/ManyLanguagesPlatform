@@ -1,6 +1,6 @@
 import db from "db"
 import { cache } from "react"
-import { withStudyAccess } from "@/src/features/studies/services"
+import { loadVariableChangesSinceReview, withStudyAccess } from "@/src/features/studies/services"
 import { findWinningGroup } from "../domain/codebookGroups"
 import { computeCodebookValidation } from "./computeCodebookValidation"
 
@@ -13,9 +13,6 @@ export const fetchCodebookMergedVariablesForStudy = cache(async (studyId: number
         take: 1,
         select: {
           approvedExtractionId: true,
-          approvedExtraction: {
-            select: { id: true, approvedAt: true },
-          },
         },
       },
     },
@@ -23,7 +20,6 @@ export const fetchCodebookMergedVariablesForStudy = cache(async (studyId: number
 
   const latestUpload = study?.jatosStudyUploads[0] ?? null
   const approvedExtractionId = latestUpload?.approvedExtractionId ?? null
-  const approvedExtractionApprovedAt = latestUpload?.approvedExtraction?.approvedAt ?? null
 
   const variables = approvedExtractionId
     ? await db.studyVariable.findMany({
@@ -45,7 +41,7 @@ export const fetchCodebookMergedVariablesForStudy = cache(async (studyId: number
     where: { studyId },
     select: {
       id: true,
-      updatedAt: true,
+      reviewedSnapshotId: true,
     },
   })
 
@@ -64,7 +60,10 @@ export const fetchCodebookMergedVariablesForStudy = cache(async (studyId: number
 
   const entryByKey = new Map(entries.map((entry) => [entry.variableKey, entry]))
 
-  const codebookValidation = await computeCodebookValidation(studyId)
+  const [codebookValidation, changesSinceReview] = await Promise.all([
+    computeCodebookValidation(studyId),
+    loadVariableChangesSinceReview(codebook?.reviewedSnapshotId ?? null, approvedExtractionId),
+  ])
 
   return {
     variables: variables.map((v) => {
@@ -87,10 +86,10 @@ export const fetchCodebookMergedVariablesForStudy = cache(async (studyId: number
       ? {
           ...codebook,
           ...codebookValidation,
+          changesSinceReview,
         }
       : null,
     approvedExtractionId,
-    approvedExtractionApprovedAt,
   }
 })
 

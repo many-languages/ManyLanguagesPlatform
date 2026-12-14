@@ -69,7 +69,6 @@ export interface UseCodebookEditorOptions {
   initialGroups: CodebookInitialGroup[]
   codebook: CodebookContentSnapshot | null
   approvedExtractionId: number | null
-  approvedExtractionApprovedAt: Date | string | null
 }
 
 export function useCodebookEditor({
@@ -77,7 +76,6 @@ export function useCodebookEditor({
   initialGroups,
   codebook,
   approvedExtractionId,
-  approvedExtractionApprovedAt,
 }: UseCodebookEditorOptions) {
   const [variables, setVariables] = useState<VariableCodebookEntry[]>(() =>
     mapInitialVariables(initialVariables)
@@ -100,9 +98,8 @@ export function useCodebookEditor({
       getCodebookValidationAlerts({
         codebook,
         approvedExtractionId,
-        approvedExtractionApprovedAt,
       }),
-    [codebook, approvedExtractionId, approvedExtractionApprovedAt]
+    [codebook, approvedExtractionId]
   )
 
   const groupKeys = useMemo(() => groups.map((g) => g.groupKey), [groups])

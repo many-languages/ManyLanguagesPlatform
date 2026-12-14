@@ -18,13 +18,16 @@ import type {
 } from "@/src/features/feedback/types"
 import { studyPath } from "../../../../domain/setup/setupRoutes"
 import { getSetupCompletionAction } from "../../../../actions/getSetupCompletionAction"
+import type { SetupIssue } from "../../../../domain/setup/setupIssues"
 import type { StudyWithRelations } from "../../../../types"
 
 interface Step6ContentProps {
   initialFeedbackTemplate?: FeedbackTemplateEditorInitial | null
   validation: FeedbackTemplateValidation
-  approvedExtractionId: number | null
-  approvedExtractionApprovedAt: Date | string | null
+  /** What keeps the template from completing step 6, including a missing re-review. */
+  reviewIssues: SetupIssue[]
+  /** Variables that came or went since the template was last saved. */
+  changesSinceReview: { added: string[]; removed: string[] } | null
   /** UI-safe metadata for pilot selection; no enriched JATOS payloads. */
   previewClient: FeedbackPreviewContextClientDto
   /** Empty when preview context was not stored (no pilots). */
@@ -35,8 +38,8 @@ interface Step6ContentProps {
 export default function Step6Content({
   initialFeedbackTemplate = null,
   validation,
-  approvedExtractionId,
-  approvedExtractionApprovedAt,
+  reviewIssues,
+  changesSinceReview,
   previewClient,
   feedbackPreviewContextKey,
   study,
@@ -53,8 +56,11 @@ export default function Step6Content({
     let setupCompleteFromServer: boolean
 
     if (feedbackEditorRef.current) {
+      // A template that is unchanged but was last saved for other variables has to be saved again:
+      // the save is what records that the researcher looked at it against the current ones.
+      const needsReviewSave = reviewIssues.some((issue) => issue.code === "feedback.not_reviewed")
       const editorIsDirty = !feedbackEditorRef.current.isTemplateSaved()
-      if (editorIsDirty) {
+      if (editorIsDirty || needsReviewSave) {
         const saveResult = await feedbackEditorRef.current.saveTemplate({
           silentSuccessToast: true,
         })
@@ -90,8 +96,8 @@ export default function Step6Content({
         studyId={studyId}
         initialFeedbackTemplate={initialFeedbackTemplate}
         validation={validation}
-        approvedExtractionId={approvedExtractionId}
-        approvedExtractionApprovedAt={approvedExtractionApprovedAt}
+        reviewIssues={reviewIssues}
+        changesSinceReview={changesSinceReview}
         previewClient={previewClient}
         feedbackPreviewContextKey={feedbackPreviewContextKey}
         onTemplateSaved={() => {

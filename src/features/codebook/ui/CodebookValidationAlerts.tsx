@@ -13,7 +13,7 @@ export default function CodebookValidationAlerts({ alerts }: CodebookValidationA
       {alerts.map((alert) => {
         if (alert.kind === "invalidKeys") {
           return (
-            <Alert key="invalidKeys" variant={alert.variant}>
+            <Alert key="invalidKeys" variant={alert.variant} className="mb-4">
               <div className="space-y-2">
                 <p>
                   This codebook no longer matches the latest extraction. Please review and save the
@@ -37,9 +37,25 @@ export default function CodebookValidationAlerts({ alerts }: CodebookValidationA
         }
 
         return (
-          <Alert key="softWarning" variant={alert.variant}>
-            A new extraction was approved for this study version. The variables match your existing
-            codebook, but we recommend reviewing it again.
+          <Alert key="notReviewed" variant={alert.variant} className="mb-4">
+            <div className="space-y-2">
+              <p>
+                The extracted variables changed since you last saved this codebook. Review it and
+                save it again to confirm it still fits.
+              </p>
+              {alert.added.length > 0 && (
+                <div>
+                  <div className="font-semibold">New variables</div>
+                  <div className="text-sm">{alert.added.join(", ")}</div>
+                </div>
+              )}
+              {alert.removed.length > 0 && (
+                <div>
+                  <div className="font-semibold">Variables no longer extracted</div>
+                  <div className="text-sm">{alert.removed.join(", ")}</div>
+                </div>
+              )}
+            </div>
           </Alert>
         )
       })}

@@ -181,29 +181,102 @@ describe("importJatosStudyForResearcher", () => {
     expect(mockAddStudyMember).not.toHaveBeenCalled()
   })
 
-  it("updates existing upload when buildHash matches", async () => {
-    mockUploadFindUnique.mockResolvedValueOnce({ id: 5 })
-    mockUploadUpdate.mockResolvedValueOnce({ id: 5 })
-    const file = await createTestJzipFile()
+  describe("which upload row an import lands on", () => {
+    async function importAndGetBuildHash() {
+      const file = await createTestJzipFile()
+      const first = await importJatosStudyForResearcher({
+        file,
+        studyId: 1,
+        userId: 42,
+        jatosWorkerType: "MULTIPLE",
+      })
+      vi.clearAllMocks()
+      mockUploadCreate.mockResolvedValue({ id: 99 })
+      mockUploadUpdate.mockResolvedValue({ id: 5 })
+      return { file, buildHash: first.buildHash }
+    }
 
-    const result = await importJatosStudyForResearcher({
-      file,
-      studyId: 1,
-      userId: 42,
-      jatosWorkerType: "MULTIPLE",
+    it("updates the latest upload in place when it holds the same build", async () => {
+      const { file, buildHash } = await importAndGetBuildHash()
+      mockUploadFindFirst.mockResolvedValue({ id: 5, versionNumber: 2, buildHash })
+
+      const result = await importJatosStudyForResearcher({
+        file,
+        studyId: 1,
+        userId: 42,
+        jatosWorkerType: "MULTIPLE",
+      })
+
+      expect(mockUploadCreate).not.toHaveBeenCalled()
+      expect(mockUploadUpdate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: 5 },
+          data: expect.objectContaining({
+            jatosStudyId: 100,
+            jatosFileName: "study.jzip",
+            jatosWorkerType: "MULTIPLE",
+          }),
+        })
+      )
+      expect(result.latestUpload).toEqual({ id: 5 })
     })
 
-    expect(mockUploadCreate).not.toHaveBeenCalled()
-    expect(mockUploadUpdate).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: { id: 5 },
-        data: expect.objectContaining({
-          jatosStudyId: 100,
-          jatosFileName: "study.jzip",
-          jatosWorkerType: "MULTIPLE",
-        }),
+    it("does not touch the setup progress of the upload it reuses", async () => {
+      const { file, buildHash } = await importAndGetBuildHash()
+      mockUploadFindFirst.mockResolvedValue({ id: 5, versionNumber: 2, buildHash })
+
+      await importJatosStudyForResearcher({
+        file,
+        studyId: 1,
+        userId: 42,
+        jatosWorkerType: "MULTIPLE",
       })
-    )
-    expect(result.latestUpload).toEqual({ id: 5 })
+
+      const data = mockUploadUpdate.mock.calls[0][0].data as Record<string, unknown>
+      expect(Object.keys(data).filter((key) => /^step[2-6]Completed$/.test(key))).toEqual([])
+      expect(data).not.toHaveProperty("approvedExtractionId")
+    })
+
+    it("creates the next upload when the build differs from the latest", async () => {
+      const { file } = await importAndGetBuildHash()
+      mockUploadFindFirst.mockResolvedValue({ id: 5, versionNumber: 2, buildHash: "another-build" })
+
+      const result = await importJatosStudyForResearcher({
+        file,
+        studyId: 1,
+        userId: 42,
+        jatosWorkerType: "MULTIPLE",
+      })
+
+      expect(mockUploadUpdate).not.toHaveBeenCalled()
+      expect(mockUploadCreate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ studyId: 1, versionNumber: 3 }),
+        })
+      )
+      expect(result.latestUpload).toEqual({ id: 99 })
+    })
+
+    it("treats going back to an older build as a new upload, not a reuse of the old row", async () => {
+      // Uploads so far: A (v1), then B (v2). The researcher now imports A again.
+      const { file } = await importAndGetBuildHash()
+      mockUploadFindFirst.mockResolvedValue({ id: 6, versionNumber: 2, buildHash: "build-B" })
+
+      const result = await importJatosStudyForResearcher({
+        file,
+        studyId: 1,
+        userId: 42,
+        jatosWorkerType: "MULTIPLE",
+      })
+
+      // The old row for build A is never looked up by hash and never updated, so it cannot
+      // keep describing the study while JATOS runs different content.
+      expect(mockUploadFindUnique).not.toHaveBeenCalled()
+      expect(mockUploadUpdate).not.toHaveBeenCalled()
+      expect(mockUploadCreate).toHaveBeenCalledWith(
+        expect.objectContaining({ data: expect.objectContaining({ versionNumber: 3 }) })
+      )
+      expect(result.latestUpload).toEqual({ id: 99 })
+    })
   })
 })

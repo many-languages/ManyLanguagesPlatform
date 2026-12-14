@@ -3,11 +3,13 @@ import {
   feedbackTemplateSelect,
   type FeedbackTemplateRscRow,
 } from "@/src/features/feedback/feedbackTemplateRscSelect"
-import { computeFeedbackTemplateValidation } from "./computeFeedbackTemplateValidation"
+import { lockUploadRow, recomputeSetupFlags } from "@/src/features/studies/services"
 
 /**
- * After creating or updating feedback template content: re-run extraction validation for the
- * latest approved upload, sync `step6Completed` on that upload, return the full template row.
+ * After creating or updating feedback template content: stamp the template with the snapshot it
+ * was saved against, recompute the derived setup flags, return the full template row.
+ *
+ * A template saved while no extraction is approved gets no stamp, so it stays unreviewed.
  */
 export async function finalizeFeedbackTemplateAfterContentChange(
   tx: Prisma.TransactionClient,
@@ -16,21 +18,22 @@ export async function finalizeFeedbackTemplateAfterContentChange(
 ): Promise<FeedbackTemplateRscRow> {
   const latestUpload = await tx.jatosStudyUpload.findFirst({
     where: { studyId },
-    orderBy: { createdAt: "desc" },
-    select: { id: true, approvedExtractionId: true },
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    select: { id: true },
   })
 
-  let step6Completed = true
-  if (latestUpload?.approvedExtractionId) {
-    const feedbackValidation = await computeFeedbackTemplateValidation(studyId, tx)
-    step6Completed = feedbackValidation?.status !== "INVALID"
-  }
-
   if (latestUpload) {
-    await tx.jatosStudyUpload.update({
+    // Read the approved snapshot under the lock, so the stamp matches what the recompute sees.
+    await lockUploadRow(tx, latestUpload.id)
+    const { approvedExtractionId } = await tx.jatosStudyUpload.findUniqueOrThrow({
       where: { id: latestUpload.id },
-      data: { step6Completed },
+      select: { approvedExtractionId: true },
     })
+    await tx.feedbackTemplate.update({
+      where: { id: templateId },
+      data: { reviewedSnapshotId: approvedExtractionId },
+    })
+    await recomputeSetupFlags(tx, studyId)
   }
 
   return tx.feedbackTemplate.findUniqueOrThrow({

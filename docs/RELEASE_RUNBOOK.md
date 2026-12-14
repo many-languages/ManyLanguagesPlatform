@@ -35,6 +35,11 @@ Before release, verify:
   `NEXT_PUBLIC_JATOS_BASE` match the public deployment.
 - HTTPS/DNS are ready for the chosen production mode.
 - Backups have been taken and a restore has been rehearsed.
+- When a release changes how setup is evaluated (`src/features/studies/domain/setup/`), run
+  `npm run report:setup-issues` against the production database first. It is read-only and lists
+  the open studies that would stop accepting new participants, or whose finished participants would
+  see the maintenance message instead of feedback. Run it with `-- --apply` after the deploy to
+  write the evaluated flags. See [SETUP_VALIDATION.md](SETUP_VALIDATION.md).
 
 ## Backup
 

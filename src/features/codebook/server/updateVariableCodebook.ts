@@ -1,11 +1,13 @@
 import db from "db"
-import { withStudyWriteAccess } from "@/src/features/studies/services"
 import {
-  assertMutuallyExclusiveGroupKeys,
-  variableHasDescriptionCoverage,
-} from "../domain/codebookGroups"
-import { computeCodebookValidation } from "./computeCodebookValidation"
-import { getPersonalDataViolationsForPersistedTemplate } from "@/src/features/feedback/index.server"
+  isStudySetupComplete,
+  lockUploadRow,
+  notifySetupNeedsAttention,
+  recomputeSetupFlags,
+  withStudyWriteAccess,
+} from "@/src/features/studies/services"
+import type { SetupIssue } from "@/src/features/studies/domain/setup/setupIssues"
+import { assertMutuallyExclusiveGroupKeys } from "../domain/codebookGroups"
 
 export type UpdateVariableCodebookInput = {
   studyId: number
@@ -24,7 +26,10 @@ export type UpdateVariableCodebookInput = {
 
 export type UpdateVariableCodebookResult = {
   success: true
+  /** The saved codebook now flags a variable the feedback template uses as personal data. */
   feedbackPersonalDataConflict: boolean
+  /** What still keeps setup from being complete after this save. */
+  issues: SetupIssue[]
 }
 
 export async function updateVariableCodebookRsc(
@@ -76,7 +81,22 @@ export async function updateVariableCodebookRsc(
     const inputGroupKeys = new Set(input.groups.map((g) => g.groupKey))
     assertMutuallyExclusiveGroupKeys(input.groups.map((g) => g.groupKey))
 
-    const codebookValidation = await db.$transaction(async (tx) => {
+    const wasComplete = await isStudySetupComplete(input.studyId)
+
+    const evaluation = await db.$transaction(async (tx) => {
+      // The payload was checked against the snapshot approved when this request started. If a
+      // re-approval landed since, stamping the new snapshot would claim a review that never happened.
+      await lockUploadRow(tx, latestUpload.id)
+      const current = await tx.jatosStudyUpload.findUniqueOrThrow({
+        where: { id: latestUpload.id },
+        select: { approvedExtractionId: true },
+      })
+      if (current.approvedExtractionId !== approvedExtractionId) {
+        throw new Error(
+          "The extracted variables changed while you were editing. Reload the page and review the codebook again."
+        )
+      }
+
       await tx.codebookEntry.deleteMany({
         where: {
           codebookId: codebook.id,
@@ -136,39 +156,27 @@ export async function updateVariableCodebookRsc(
         ),
       ])
 
-      return computeCodebookValidation(input.studyId, tx)
+      // Saving is the researcher's review of exactly this snapshot's variables.
+      await tx.codebook.update({
+        where: { id: codebook.id },
+        data: { reviewedSnapshotId: approvedExtractionId },
+      })
+
+      // Step 5 follows from what was just saved, and so can step 6: a variable newly flagged as
+      // personal data or left without a description changes what feedback may use.
+      const result = await recomputeSetupFlags(tx, input.studyId)
+      if (!result) throw new Error("No JATOS upload found for this study")
+      return result
     })
 
-    const allHaveDescriptions = input.variables.every((v) =>
-      variableHasDescriptionCoverage(v.dslKey, v.description, input.groups)
-    )
+    await notifySetupNeedsAttention(input.studyId, { wasComplete })
 
-    const step5Completed =
-      codebookValidation?.status !== "INVALID" && allHaveDescriptions && input.variables.length > 0
-
-    await db.jatosStudyUpload.update({
-      where: { id: latestUpload.id },
-      data: { step5Completed },
-    })
-
-    let feedbackPersonalDataConflict = false
-    const template = await db.feedbackTemplate.findFirst({
-      where: { studyId: input.studyId },
-      orderBy: { updatedAt: "desc" },
-      select: { content: true, requiredVariableNames: true },
-    })
-    if (template) {
-      try {
-        const violations = await getPersonalDataViolationsForPersistedTemplate(
-          input.studyId,
-          template
-        )
-        feedbackPersonalDataConflict = violations.length > 0
-      } catch (error) {
-        console.error("Codebook save: feedback personal-data check failed", error)
-      }
+    return {
+      success: true as const,
+      feedbackPersonalDataConflict: evaluation.issues.some(
+        (issue) => issue.code === "feedback.personal_data"
+      ),
+      issues: evaluation.issues,
     }
-
-    return { success: true as const, feedbackPersonalDataConflict }
   })
 }

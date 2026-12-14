@@ -1,9 +1,6 @@
 import { Alert } from "@/src/components/ui/Alert"
 import { isSetupComplete } from "../../domain/setup/setupStatus"
-import {
-  participantMayRunStudy,
-  participantMayViewStudyPage,
-} from "../../domain/participantStudyAccess"
+import { participantMayRunStudy } from "../../domain/participantStudyAccess"
 import type { ParticipantStudyOverview } from "../../types"
 import {
   ParticipantFeedbackData,
@@ -27,12 +24,25 @@ export default async function ParticipantData({ studyId, study }: ParticipantDat
   const jatosStudyId = latestUpload?.jatosStudyId ?? null
   const jatosWorkerType = latestUpload?.jatosWorkerType ?? null
 
+  // Legacy studies have no contact email yet, so fall back to the PI's account email
+  const contactEmail = study.contactEmail ?? study.researchers[0]?.user.email ?? null
+
   // Shown when setup is incomplete (for example a new extraction was approved on a live study and
-  // the codebook is not updated yet): no new participants and no new runs. Participants who
-  // already finished are the exception, see participantMayViewStudyPage.
+  // the codebook is not updated yet): no new participants and no new runs. People who have not joined
+  // get this notice. People who joined keep the study page, where the disabled run button explains
+  // it in its tooltip.
   const notAcceptingParticipants = (
-    <Alert variant="warning" className="mt-4">
+    <Alert variant="warning" className="mt-4 mb-4">
       <p>This study is not currently accepting participants.</p>
+      {contactEmail && (
+        <p className="mt-1">
+          If you have questions, contact the researcher at{" "}
+          <a className="link" href={`mailto:${contactEmail}`}>
+            {contactEmail}
+          </a>
+          .
+        </p>
+      )}
     </Alert>
   )
 
@@ -67,13 +77,6 @@ export default async function ParticipantData({ studyId, study }: ParticipantDat
     )
 
     const isCompleted = completionCheck.success && completionCheck.completed
-
-    if (!participantMayViewStudyPage({ setupComplete, completed: isCompleted })) {
-      return notAcceptingParticipants
-    }
-
-    // Legacy studies have no contact email yet, so fall back to the PI's account email
-    const contactEmail = study.contactEmail ?? study.researchers[0]?.user.email ?? null
 
     const isSingleRunStudy = jatosWorkerType === "SINGLE"
 

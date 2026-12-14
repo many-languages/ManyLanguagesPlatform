@@ -5,6 +5,8 @@ import clsx from "clsx"
 
 interface StepIndicatorProps {
   completedSteps: number[]
+  /** Steps that are not complete but can be opened because they need the researcher's attention. */
+  attentionSteps?: number[]
   onClickStep?: (stepId: number) => void
   editable?: boolean
   /** When `editable` is false but steps are completed, explain why edit navigation is blocked (e.g. archived). */
@@ -22,6 +24,7 @@ const steps = [
 
 export default function StepIndicator({
   completedSteps,
+  attentionSteps = [],
   onClickStep,
   editable = false,
   editBlockedTooltip,
@@ -39,8 +42,9 @@ export default function StepIndicator({
         const isCompleted = completedSteps.includes(s.id)
         const isCurrent = currentStep !== null && currentStep === s.id
         const isUpToCurrent = currentStep !== null && s.id <= currentStep // Steps up to and including current (only on setup pages)
-        // Only completed steps are clickable when editable
-        const isClickable = editable && onClickStep && isCompleted
+        const needsAttention = !isCompleted && attentionSteps.includes(s.id)
+        // Completed steps can be edited, and so can steps that need attention
+        const isClickable = editable && onClickStep && (isCompleted || needsAttention)
 
         return (
           <li
@@ -49,13 +53,16 @@ export default function StepIndicator({
               "step",
               (isCompleted || isUpToCurrent) && "step-primary", // Color completed steps OR steps up to current (for edge coloring)
               isCurrent && "step-secondary", // Highlight current step (overrides primary on node but edges remain colored)
+              needsAttention && "step-warning",
               isClickable &&
                 "cursor-pointer hover:[&::after]:ring-3 hover:[&::after]:ring-secondary dark:hover:[&::after]:ring-secondary",
-              editable && !isCompleted && "opacity-50 cursor-not-allowed"
+              editable && !isCompleted && !needsAttention && "opacity-50 cursor-not-allowed"
             )}
             onClick={isClickable ? () => onClickStep(s.id) : undefined}
             title={
-              editable && !isCompleted
+              needsAttention && editable
+                ? "Needs your attention"
+                : editable && !isCompleted
                 ? "Complete this step first"
                 : isCompleted && editable
                 ? "Click to edit"

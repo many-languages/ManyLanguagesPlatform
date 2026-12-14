@@ -3,6 +3,8 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react"
 import { Alert } from "@/src/components/ui/Alert"
 import FeedbackFormEditor from "./FeedbackFormEditor"
+import { describeSetupIssue } from "@/src/features/studies/domain/setup/setupIssueMessages"
+import type { SetupIssue } from "@/src/features/studies/domain/setup/setupIssues"
 import type {
   FeedbackFormEditorRef,
   FeedbackPreviewContextClientDto,
@@ -19,8 +21,10 @@ export interface FeedbackStepEditorProps {
   studyId: number
   initialFeedbackTemplate?: FeedbackTemplateEditorInitial | null
   validation: FeedbackTemplateValidation
-  approvedExtractionId: number | null
-  approvedExtractionApprovedAt: Date | string | null
+  /** What keeps the template from completing step 6, including a missing re-review. */
+  reviewIssues: SetupIssue[]
+  /** Variables that came or went since the template was last saved. */
+  changesSinceReview: { added: string[]; removed: string[] } | null
   previewClient: FeedbackPreviewContextClientDto
   feedbackPreviewContextKey: string
   onTemplateSaved?: () => void
@@ -36,8 +40,8 @@ const FeedbackStepEditor = forwardRef<FeedbackFormEditorRef, FeedbackStepEditorP
       studyId,
       initialFeedbackTemplate = null,
       validation,
-      approvedExtractionId,
-      approvedExtractionApprovedAt,
+      reviewIssues,
+      changesSinceReview,
       previewClient,
       feedbackPreviewContextKey,
       onTemplateSaved,
@@ -50,21 +54,19 @@ const FeedbackStepEditor = forwardRef<FeedbackFormEditorRef, FeedbackStepEditorP
 
     const { missingVariableNames, extraVariableNames } = validation
     const validationStatus = validation.status
-    const templateUpdatedAt = initialFeedbackTemplate?.updatedAt
-      ? new Date(initialFeedbackTemplate.updatedAt)
-      : null
-    const approvedExtractionAt = approvedExtractionApprovedAt
-      ? new Date(approvedExtractionApprovedAt)
-      : null
     const showInvalidKeys =
       validationStatus === "INVALID" &&
       (missingVariableNames.length > 0 || extraVariableNames.length > 0)
-    const showSoftWarning =
-      validationStatus === "VALID" &&
-      approvedExtractionId !== null &&
-      approvedExtractionAt !== null &&
-      templateUpdatedAt !== null &&
-      templateUpdatedAt < approvedExtractionAt
+    // changesSinceReview is null when the template was never saved: that is the normal
+    // first-time setup, which needs no card. The issue still keeps the step incomplete.
+    const needsReview =
+      changesSinceReview != null &&
+      reviewIssues.some((issue) => issue.code === "feedback.not_reviewed")
+    // Missing variables are already listed above with the extraction comparison.
+    const problems = reviewIssues.filter(
+      (issue) =>
+        issue.code !== "feedback.not_reviewed" && issue.code !== "feedback.missing_variables"
+    )
 
     useEffect(() => {
       const disableNext = !previewClient.hasPilotData || !isTemplateValid
@@ -94,7 +96,7 @@ const FeedbackStepEditor = forwardRef<FeedbackFormEditorRef, FeedbackStepEditorP
     return (
       <>
         {showInvalidKeys && (
-          <Alert variant="warning">
+          <Alert variant="warning" className="mb-4">
             <div className="space-y-2">
               <p>
                 This feedback template no longer matches the latest extraction. Please review and
@@ -115,10 +117,35 @@ const FeedbackStepEditor = forwardRef<FeedbackFormEditorRef, FeedbackStepEditorP
             </div>
           </Alert>
         )}
-        {showSoftWarning && (
-          <Alert variant="info">
-            A new extraction was approved for this study version. The variables match your existing
-            template, but we recommend reviewing it again.
+        {problems.length > 0 && (
+          <Alert variant="warning" className="mb-4">
+            <ul className="list-disc space-y-1 pl-5 text-sm">
+              {problems.map((issue) => (
+                <li key={issue.code}>{describeSetupIssue(issue)}</li>
+              ))}
+            </ul>
+          </Alert>
+        )}
+        {needsReview && (
+          <Alert variant="info" className="mb-4">
+            <div className="space-y-2">
+              <p>
+                The extracted variables changed since you last saved this template. Check it and
+                finish this step to confirm it still fits.
+              </p>
+              {changesSinceReview && changesSinceReview.added.length > 0 && (
+                <div>
+                  <div className="font-semibold">New variables</div>
+                  <div className="text-sm">{changesSinceReview.added.join(", ")}</div>
+                </div>
+              )}
+              {changesSinceReview && changesSinceReview.removed.length > 0 && (
+                <div>
+                  <div className="font-semibold">Variables no longer extracted</div>
+                  <div className="text-sm">{changesSinceReview.removed.join(", ")}</div>
+                </div>
+              )}
+            </div>
           </Alert>
         )}
         <FeedbackFormEditor

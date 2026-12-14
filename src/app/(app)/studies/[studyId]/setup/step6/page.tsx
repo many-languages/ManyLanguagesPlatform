@@ -28,9 +28,6 @@ async function Step6ContentWrapper({
     )
   }
 
-  const latestUploadWithExtraction = study.latestJatosStudyUpload
-  const approvedExtraction = latestUploadWithExtraction?.approvedExtraction ?? null
-
   return (
     <>
       <SetupStepHeader studyId={studyId} title="Step 6 – Feedback" />
@@ -38,8 +35,8 @@ async function Step6ContentWrapper({
         study={study}
         initialFeedbackTemplate={feedbackStepData.initialFeedbackTemplate}
         validation={feedbackStepData.validation}
-        approvedExtractionId={approvedExtraction?.id ?? null}
-        approvedExtractionApprovedAt={approvedExtraction?.approvedAt ?? null}
+        reviewIssues={feedbackStepData.reviewIssues}
+        changesSinceReview={feedbackStepData.changesSinceReview}
         previewClient={feedbackStepData.previewClient}
         feedbackPreviewContextKey={feedbackStepData.feedbackPreviewContextKey}
       />

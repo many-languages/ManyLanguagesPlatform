@@ -116,15 +116,20 @@ export async function importJatosStudyForResearcher({
       data: { jatosStudyUUID },
     })
 
-    const existingUpload = await tx.jatosStudyUpload.findUnique({
-      where: { studyId_buildHash: { studyId, buildHash } },
-      select: { id: true },
+    const latestUpload = await tx.jatosStudyUpload.findFirst({
+      where: { studyId },
+      orderBy: { versionNumber: "desc" },
+      select: { id: true, versionNumber: true, buildHash: true },
     })
 
+    // Importing exactly what the study already runs changes nothing, so the researcher keeps
+    // their progress. Any other build, including an older one that was uploaded before, replaces
+    // the study in JATOS and starts a new upload with fresh setup flags: the pilot runs, the
+    // approved extraction and the reviews of an earlier upload say nothing about this content.
     let upload
-    if (existingUpload) {
+    if (latestUpload && latestUpload.buildHash === buildHash) {
       upload = await tx.jatosStudyUpload.update({
-        where: { id: existingUpload.id },
+        where: { id: latestUpload.id },
         data: {
           jatosStudyId,
           jatosFileName: file.name,
@@ -134,11 +139,6 @@ export async function importJatosStudyForResearcher({
         select: { id: true },
       })
     } else {
-      const latestUpload = await tx.jatosStudyUpload.findFirst({
-        where: { studyId },
-        orderBy: { versionNumber: "desc" },
-        select: { versionNumber: true },
-      })
       const versionNumber = (latestUpload?.versionNumber ?? 0) + 1
 
       upload = await tx.jatosStudyUpload.create({

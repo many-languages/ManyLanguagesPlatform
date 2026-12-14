@@ -273,10 +273,17 @@ model FeedbackTemplate {
   content               String
   requiredVariableNames Json? // string[] variableName list from DSL; not StudyVariable.variableKey
 
+  // Snapshot the researcher last saved this template against. The template counts as reviewed
+  // only while this equals the approved snapshot of the latest upload (null = never reviewed).
+  reviewedSnapshotId Int?
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  study Study @relation(fields: [studyId], references: [id], onDelete: Cascade)
+  study            Study               @relation(fields: [studyId], references: [id], onDelete: Cascade)
+  reviewedSnapshot ExtractionSnapshot? @relation("FeedbackTemplateReviewedSnapshot", fields: [reviewedSnapshotId], references: [id], onDelete: SetNull)
+
+  @@index([reviewedSnapshotId])
 }
 
 model Codebook {
@@ -286,10 +293,17 @@ model Codebook {
   entries CodebookEntry[]
   groups  CodebookGroup[]
 
+  // Snapshot the researcher last saved this codebook against. The codebook counts as reviewed
+  // only while this equals the approved snapshot of the latest upload (null = never reviewed).
+  reviewedSnapshotId Int?
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  study Study @relation(fields: [studyId], references: [id], onDelete: Cascade)
+  study            Study               @relation(fields: [studyId], references: [id], onDelete: Cascade)
+  reviewedSnapshot ExtractionSnapshot? @relation("CodebookReviewedSnapshot", fields: [reviewedSnapshotId], references: [id], onDelete: SetNull)
+
+  @@index([reviewedSnapshotId])
 }
 
 model CodebookGroup {
@@ -427,6 +441,9 @@ model ExtractionSnapshot {
 
   approvedForUpload JatosStudyUpload? @relation("ApprovedExtractionForUpload")
 
+  reviewedByCodebooks         Codebook[]         @relation("CodebookReviewedSnapshot")
+  reviewedByFeedbackTemplates FeedbackTemplate[] @relation("FeedbackTemplateReviewedSnapshot")
+
   @@index([jatosStudyUploadId, status, createdAt])
 }
 
@@ -469,7 +486,9 @@ model JatosStudyUpload {
   step6Completed Boolean @default(false) // Feedback template created
 
   @@unique([studyId, versionNumber])
-  @@unique([studyId, buildHash])
+  // Not unique: re-importing an older build after a different one is a new upload row (see
+  // importJatosStudyForResearcher). Only the latest row is ever reused for the same build.
+  @@index([studyId, buildHash])
   @@index([studyId, createdAt])
   @@index([buildHash])
 }

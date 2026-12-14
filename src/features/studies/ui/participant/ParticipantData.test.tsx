@@ -25,6 +25,7 @@ vi.mock("@/src/features/feedback/index.server", () => ({
 
 import { ParticipantFeedbackData } from "@/src/features/feedback/index.server"
 import RunStudyButton from "../shared/RunStudyButton"
+import StudyInformationCard from "../shared/StudyInformationCard"
 import ParticipantData from "./ParticipantData"
 import ParticipantRunStatusCard from "./ParticipantRunStatusCard"
 
@@ -79,6 +80,7 @@ function inspect(tree: React.ReactNode) {
   return {
     text: text.join(" "),
     hasFeedback: elements.some((element) => element.type === ParticipantFeedbackData),
+    hasInfoCard: elements.some((element) => element.type === StudyInformationCard),
     runButton: elements.find((element) => element.type === RunStudyButton),
     statusCard: elements.find((element) => element.type === ParticipantRunStatusCard),
   }
@@ -122,22 +124,25 @@ describe("ParticipantData while setup is incomplete", () => {
     expect(page.runButton?.props).toMatchObject({ isActive: false })
   })
 
-  it("shows only the notice to a participant who has not finished", async () => {
+  it("keeps the study page for a joined participant who has not finished, with the run button disabled", async () => {
     mocks.checkParticipantCompletionAction.mockResolvedValue({ success: true, completed: false })
 
     const page = await render({ setupComplete: false })
 
-    expect(page.text).toContain(NOT_ACCEPTING)
-    expect(page.hasFeedback).toBe(false)
-    expect(page.runButton).toBeUndefined()
+    // The disabled button's tooltip explains it, so there is no separate notice
+    expect(page.text).not.toContain(NOT_ACCEPTING)
+    expect(page.hasInfoCard).toBe(true)
+    expect(page.runButton?.props).toMatchObject({ isActive: false })
   })
 
-  it("shows only the notice to someone who has not joined, without asking JATOS", async () => {
+  it("shows the notice with the contact to someone who has not joined, without asking JATOS", async () => {
     mocks.getStudyParticipantRsc.mockResolvedValue(null)
 
     const page = await render({ setupComplete: false })
 
     expect(page.text).toContain(NOT_ACCEPTING)
+    expect(page.text).toContain("researcher@example.com")
+    expect(page.hasInfoCard).toBe(false)
     expect(page.hasFeedback).toBe(false)
     expect(mocks.checkParticipantCompletionAction).not.toHaveBeenCalled()
   })
